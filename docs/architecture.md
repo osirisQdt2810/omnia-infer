@@ -1,14 +1,15 @@
-# omnia-infer architecture: today, and where it is going
+# omnia-infer architecture: the flow, and where it is going
 
 > **Status: a design, not a promise.** This is a forward-looking ("pseudo") design, first written
 > at 0.8.4, brought up to date at 0.10.1, and updated at **0.12.0** with the conclusions of the
 > component research ([research/components-and-languages.md](research/components-and-languages.md)):
 > the §8 survey, the concurrency and language policy (§6.13), the roadmap (§7) and decisions D10
 > and D16 (§9). This document is the one place decisions live; the research keeps the evidence.
-> Section 3 says what omnia-infer is today, accurate to the code; the rest is the shape it should
-> grow into: a multi-model, multi-node LLM and multimodal serving system in miniature. Nothing
-> here is a committed API until a release's CHANGELOG says so. Names of new components are
-> working names.
+> "The flow" and section 3 say what omnia-infer is today, accurate to the code; the rest is the
+> shape it should grow into: a multi-model, multi-node LLM and multimodal serving system in
+> miniature. Nothing here is a committed API until a release's CHANGELOG says so. Names of new
+> components are working names. "As built" notes and decisions tell what was so at their version;
+> since 1.8 they name code where it lies now (D54).
 >
 > **Since 1.0.0** the surfaces D38 lists are a promise, not a design: the HTTP routes, scopes,
 > bodies and error codes, the metric names and labels, the client, the CLI and its exit codes,
@@ -16,11 +17,106 @@
 > `PROCESS.md` files, and their vectors change only additively until a 2.0 (CONTRIBUTING.md,
 > "Compatibility promise"). The rest of this document stays a design.
 
+## The flow
+
+The way of one request is the tree of the code: one folder of `src/omnia_infer/` per box, and the
+same names here, in the code, in its tests and in its log lines (D54).
+
+```
+  client/        an app asks for text, speech, an image, a page read
+     |
+     v
+  gateway/       THE FRONT DOOR   who may ask, how much; sends the request, streams the answer back
+     |                                                                       ^
+     |  "a place for this request, please"                                   |  the answer comes
+     v                                                                       |  straight from the engine
+  coordinator/   WHAT RUNS WHERE  queue, GPU, loading, unloading             |
+     |    \___ asks router/       WHICH COPY   of the model is the best one  |
+     |                                                                       |
+     |  "load this model there" (only if it is not running)                  |
+     v                                                                       |
+  agent/         THE HANDS        starts, watches, stops engine processes    |
+     |                            on one machine                             |
+     v                                                                       |
+  engines/       WHAT ANSWERS     llama.cpp, vLLM, MLX, Whisper, Kokoro -----+
+
+  library/   which models exist, which are installed      core/       what all of them stand on
+  bootstrap/ the commands; puts the boxes together        core/contracts/  what the boxes say to each other
+
+  extensions/  our code inside a server that others wrote (today: MLX's)     native/  compiled twins of a few parts
+```
+
+| Box | It never |
+|---|---|
+| `gateway/` | sees a device or a process |
+| `coordinator/` | sees a caller's `/v1` request |
+| `router/` | sends anything: it says which copy, and why |
+| `agent/` | decides what runs: it does what it is told, and tells what it sees |
+| `engines/` | knows who asked |
+
+On a desktop, all boxes down to the agent run in one process. On a server the gateway may be several
+processes (Python or Go, `[gateway] workers`), and agents may be other processes or other machines
+(`--agents per-gpu`, `[nodes]`). The boxes stay the same; only `bootstrap/` puts them together
+otherwise. That works because the gateway, the coordinator and the agent never import each other: what
+they say to one another is in `core/contracts/`, spoken directly in one process and over a line
+between several. So each question one box asks of another is one class to fill, and two classes fill it:
+
+<!-- drawn from the code: meetings -->
+```mermaid
+flowchart LR
+    subgraph here["in the same process"]
+        ModelsHere(["<b>ModelsHere</b><br/>gateway/pipeline/stages/resolve.py"])
+        QuotaLedger(["<b>QuotaLedger</b><br/>coordinator/quota/ledger.py"])
+        PoolAdmission(["<b>PoolAdmission</b><br/>coordinator/admission.py"])
+        PoolGrant(["<b>PoolGrant</b><br/>coordinator/replicas/grant.py"])
+        RoutePublisher(["<b>RoutePublisher</b><br/>coordinator/publisher.py"])
+        LocalAgent(["<b>LocalAgent</b><br/>agent/local/in_process.py"])
+        EngineProcess(["<b>EngineProcess</b><br/>agent/processes/engine_process.py"])
+    end
+    subgraph asked["the question"]
+        Models["<b>Models</b><br/>gateway/pipeline/stages/resolve.py<br/>Which model a request means, and whether it can run.<br/><i>to write: ensure, resolve</i>"]
+        QuotaSource["<b>QuotaSource</b><br/>core/contracts/quota/source.py<br/>A ledger, however a gateway reaches it.<br/><i>to write: lease</i>"]
+        Admission["<b>Admission</b><br/>core/contracts/admission/grant.py<br/>Who gives a request its place, once a replica has room for it.<br/><i>to write: admit, wait_seconds</i>"]
+        Grant["<b>Grant</b><br/>core/contracts/admission/grant.py<br/>A place in one replica.<br/><i>to write: settle, stream_ended</i>"]
+        RouteTableSource["<b>RouteTableSource</b><br/>core/contracts/routing/source.py<br/>The one way a gateway reads routes: a row on the hot path, the whole table to publish.<br/><i>to write: current, routes, watch</i>"]
+        NodeAgent["<b>NodeAgent</b><br/>core/contracts/agent/node.py<br/>What a machine has and what runs on it, and the hands that start and stop it there.<br/><i>to write: agent_id, drain, engine_load, inventory, load, replicas, slices, undrain, unload</i>"]
+        ReplicaRun["<b>ReplicaRun</b><br/>core/contracts/agent/supervising.py<br/>One run of a replica: a process tree on this machine (EngineProcess) or on an agent process (RemoteRun).<br/><i>to write: exited, gone, kill, poll, ready, spawned, terminate</i>"]
+    end
+    subgraph line["over a line"]
+        LineModels(["<b>LineModels</b><br/>gateway/link/directory.py"])
+        LeasedQuotaSource(["<b>LeasedQuotaSource</b><br/>gateway/link/copies.py"])
+        LineAdmission(["<b>LineAdmission</b><br/>gateway/link/admission.py"])
+        LineGrant(["<b>LineGrant</b><br/>gateway/link/admission.py"])
+        WatchedRouteTable(["<b>WatchedRouteTable</b><br/>gateway/link/copies.py"])
+        RemoteAgent(["<b>RemoteAgent</b><br/>coordinator/agents/remote.py"])
+        RemoteRun(["<b>RemoteRun</b><br/>coordinator/agents/sessions/run.py"])
+    end
+    ModelsHere --- Models --- LineModels
+    QuotaLedger --- QuotaSource --- LeasedQuotaSource
+    PoolAdmission --- Admission --- LineAdmission
+    PoolGrant --- Grant --- LineGrant
+    RoutePublisher --- RouteTableSource --- WatchedRouteTable
+    LocalAgent --- NodeAgent --- RemoteAgent
+    EngineProcess --- ReplicaRun --- RemoteRun
+```
+
+Two words. A **replica** is a running copy of a model. A **worker** is our code inside an engine's own
+environment (`engines/<kind>/worker/`, `engines/<kind>/backends/<engine>/worker/`); "gateway worker",
+one process of a gateway of several, keeps its name because the public contract uses it.
+
+**Imports go down only:** `bootstrap`, then `gateway` / `coordinator` / `agent`, then `router` and
+`library`, then `engines`, `core`, `client`. The whole tree, the rules and how to add a model, an engine,
+a kind or a step are in [CONTRIBUTING.md, "Code layout"](../CONTRIBUTING.md#code-layout).
+
+---
+
 **Contents**
+
+- [The flow](#the-flow)
 
 1. [Goals and non-goals](#1-goals-and-non-goals)
 2. [Vocabulary](#2-vocabulary)
-3. [Today: 0.10](#3-today-010)
+3. [Today](#3-today)
 4. [The target in one picture](#4-the-target-in-one-picture)
 5. [The cluster as processes: coordinator and node agents](#5-the-cluster-as-processes-coordinator-and-node-agents)
 6. [The layers](#6-the-layers)
@@ -93,8 +189,8 @@
 | **Mode** | `cpu` or `gpu`. One model may be installed, and run, in both. Today a request picks one with the `X-Omnia-Mode` header. |
 | **Model ref** | A model in a mode (`ModelRef`): the unit a pool serves. |
 | **Engine** | One way of running models of one kind (llama.cpp, vLLM, faster-whisper, ...). Stateless description of what to launch. |
-| **Replica** (today: `Worker`) | One engine process serving one model ref, on one device (a "seat"). |
-| **Pool** (today: `WorkerPool`) | The replicas of one model ref. |
+| **Replica** | One engine process serving one model ref, on one device (a "seat"). |
+| **Pool** | The replicas of one model ref. |
 | **Slice** | A set of devices a node agent owns: one GPU, several GPUs, or the CPU. |
 | **Node agent** | A process that owns one slice on one machine, starts and supervises replicas on it, and reports what it sees. Plays the role of one node's master. |
 | **Coordinator** | The control-plane process that knows every agent, decides placement, and tells agents what to run. |
@@ -103,7 +199,7 @@
 
 ---
 
-## 3. Today: 0.10
+## 3. Today
 
 ### 3.1 What runs
 
@@ -116,18 +212,20 @@ from the engine's own virtualenv, bound to a loopback port. The gateway forwards
 over HTTP to that port and relays the reply, chunk by chunk for a stream.
 
 ```mermaid
-flowchart LR
+flowchart TB
     client["Client<br/>(Omnia, any OpenAI SDK)"]
-    subgraph gw["gateway process (FastAPI)"]
-        api["server.api<br/>telemetry: request id · metrics · access line<br/>routes + policy<br/>(tokens, scopes, lockout, body cap)"]
-        svc["server.services<br/>InferenceService · ModelResolver<br/>InstalledModels · admin · JobBoard"]
-        mm["inference.serving<br/>ModelManager"]
-        pl["Placement<br/>(one per device probe)"]
+    subgraph gw["one process (FastAPI)"]
+        api["gateway.api<br/>telemetry: request id · metrics · access line<br/>routes + policy<br/>(tokens, scopes, lockout, body cap)"]
+        svc["gateway.pipeline<br/>resolve · quota · account · dispatch"]
+        mm["coordinator<br/>ModelManager · ReplicaPool"]
+        rt["router<br/>filter → score → pick"]
+        pl["coordinator.placement<br/>Placement (one per device probe)"]
         reaper["IdleReaper"]
-        inst["inference.install<br/>engines · weights (sha256)"]
-        dev["devices<br/>probes: nvidia · rocm · apple · vulkan · cpu"]
+        ag["agent<br/>LocalAgent"]
+        inst["library.install<br/>engines · weights (sha256)"]
+        dev["core.devices<br/>probes: nvidia · rocm · apple · vulkan · cpu"]
     end
-    subgraph workers["engine subprocesses (loopback ports)"]
+    subgraph workers["engines: subprocesses on loopback ports"]
         w1["llama-server<br/>qwen3 · gpu"]
         w2["vllm serve<br/>model · gpu"]
         w3["faster-whisper · mlx-whisper<br/>worker · cpu / gpu"]
@@ -135,12 +233,16 @@ flowchart LR
         w5["diffusers<br/>worker · gpu"]
     end
     client -->|"HTTP /v1, /admin<br/>Bearer token<br/>X-Omnia-Mode"| api
-    api --> svc --> mm
-    mm -->|"pool.forward()"| pl
+    api --> svc
+    svc -->|"a place, please"| mm
+    mm -.-|"which copy"| rt
+    mm -->|"a seat for a new replica"| pl
     pl -.-|"device facts"| dev
-    mm ==>|"httpx to 127.0.0.1:port"| w1 & w2 & w3 & w4 & w5
+    mm -->|"load it there"| ag
+    ag -->|"starts, watches, stops"| workers
+    svc ==>|"httpx to 127.0.0.1:port"| workers
     reaper -.->|"stop_if_idle"| mm
-    svc -.->|"prepare / fetch / remove jobs"| inst
+    api -.->|"/admin: prepare / fetch / remove jobs"| inst
 ```
 
 ### 3.2 The request path
@@ -152,16 +254,19 @@ flowchart LR
    request is served. Once the request is over it is counted under its route template in the
    metrics `/metrics` renders, and logged once: the access line, as text or JSON lines
    (`[logging] format`).
-2. `server.api` checks the bearer token against hashed tokens in `state/tokens.json`
+2. `gateway.api.policy` checks the bearer token against hashed tokens in `state/tokens.json`
    (`TokenStore`), applies the scope table (`ScopePolicy`: `/v1/*` needs `use`, model downloads
    and removals need `admin`, an unmatched route needs `admin`), the wrong-token lockout and the
    body-size cap.
-3. `InferenceService` asks `ModelResolver` for the model ref: the body's bare `model` id and the
-   `X-Omnia-Mode` header (`cpu`/`gpu`; absent: the mode it is loaded in now, else GPU where it is
-   installed and runnable, else CPU). The header never reaches an engine.
-4. `ModelManager.forward()` finds the ref's `WorkerPool` (built on first use by
-   `WorkerPoolFactory` from the catalog or the hand config) and calls `pool.forward()`.
-5. `WorkerPool.pick()` sends the request to the running replica with the least load as the
+3. The `Pipeline` takes it through its steps (`gateway/pipeline/stages/`), in one order. `Resolve`
+   finds the model ref: the body's bare `model` id and the `X-Omnia-Mode` header (`cpu`/`gpu`;
+   absent: the mode it is loaded in now, else GPU where it is installed and runnable, else CPU).
+   The header never reaches an engine. `Quota` asks the tenant's allowance, only with `[tenants]`.
+   `Account` hands on what the reply used. `Dispatch` asks for a place, sends, and gives it back.
+4. The place comes from the `Admission`: `ModelManager` finds the ref's `ReplicaPool` (built on
+   first use by `ReplicaPoolFactory` from the catalog or the hand config), and the pool gives the
+   request a `Grant`: one replica, and one slot in it.
+5. `ReplicaPool.pick()` sends the request to the running replica with the least load as the
    gateway counts it (requests in flight, waiting for a slot, and streams still being relayed),
    or starts one: the first request to find the pool stopped asks `Placement` for a seat and
    begins the start; every later request waits for that same start, at most `[queue]
@@ -172,9 +277,28 @@ flowchart LR
    holds its slot until its headers, then counts in the replica's load until its last chunk.
    Past the limit a request waits in the replica's FIFO room (`RequestQueue`, 16 deep); a full
    room answers `503 queue_full`.
-7. `Worker.send()` forwards to `http://127.0.0.1:<port>` with httpx, rewriting `model` to the
-   engine's own name. A streamed reply is relayed by `StreamRelay`; the replica counts as busy
-   until the last chunk.
+7. `ReplicaSender` sends it where the grant says (`http://127.0.0.1:<port>`, or a node's proxy)
+   with httpx, rewriting `model` to the engine's own name. The grant is settled with what became
+   of it; a request that never reached an engine may be asked for and sent again. A streamed reply
+   is relayed by `StreamRelay`; the replica counts as busy until the last chunk.
+
+Steps 3 to 7 in one picture. The rounded boxes are the steps; the same in one process and in a gateway
+worker, which differ only in who answers their two questions:
+
+```mermaid
+flowchart LR
+    route["a route<br/>gateway/api"] --> r(["Resolve<br/>which model"])
+    r --> q(["Quota<br/>may its tenant ask"])
+    q --> a(["Account<br/>what the reply used"])
+    a --> d(["Dispatch<br/>a place, and the send"])
+    d ==>|"ReplicaSender"| e["the engine"]
+    r -.->|"model? mode?"| models{{"Models"}}
+    d -.->|"Ask → Grant"| adm{{"Admission"}}
+    models --- here["ModelsHere<br/>the coordinator, in this process"]
+    models --- there["LineModels<br/>the table's copy, else over the line"]
+    adm --- pools["PoolAdmission<br/>the pools, in this process"]
+    adm --- line["LineAdmission<br/>over the line, to PoolAdmission"]
+```
 
 ### 3.3 Placement, packing and draining
 
@@ -216,28 +340,28 @@ overlap; nothing arbitrates between them, as between any two models on one GPU.
 
 | What | Where | Module |
 |---|---|---|
-| Catalog of pinned models (URL, size, sha256 per file) | package data | `inference/catalog` |
-| Engine envs (one venv per engine and platform build, from lock files) | `<home>/engines/` | `inference/install/env` |
-| Weights | `<home>/models/` or `--models-dir` | `inference/install/fetch` |
-| Install record, model library | `<home>/state/*.json` | `inference/install/state` |
-| Tokens (sha256 only; scopes and tenant, 0.16) | `<home>/state/tokens.json` | `server/services/tenancy/tokens.py` |
-| Tenants' terms (`[tenants]`, `[tenants."<name>"]`; 0.16) | `<home>/config.toml` | `core/home/tenants.py` |
-| Tenants' usage per UTC day (only with `[tenants]`; 0.16) | `<home>/state/usage.json` | `server/services/tenancy/books.py` |
+| Catalog of pinned models (URL, size, sha256 per file) | package data | `library/catalog` |
+| Engine envs (one venv per engine and platform build, from lock files) | `<home>/engines/` | `library/install/engine.py`, `library/install/env/` |
+| Weights | `<home>/models/` or `--models-dir` | `library/install/fetch` |
+| Install record, model library | `<home>/state/*.json` | `library/install/state` |
+| Tokens (sha256 only; scopes and tenant, 0.16) | `<home>/state/tokens.json` | `core/home/tokens.py` |
+| Tenants' terms (`[tenants]`, `[tenants."<name>"]`; 0.16) | `<home>/config.toml` | `core/home/tables/tenants.py` |
+| Tenants' usage per UTC day (only with `[tenants]`; 0.16) | `<home>/state/usage.json` | `coordinator/quota/books.py` |
 | Settings (`[devices]`, `[queue]`, `[logging]`, `[engines.*]`, `[context."<id>"]`, `[replicas."<id>"]`, `[[models]]`) | `<home>/config.toml` | `core/home` |
-| Running replicas, placement, queues | gateway memory (with `[gateway] workers` > 1: the supervisor's, one copy; 0.18) | `inference/serving` |
-| Gateway workers' shape and lifecycle (`[gateway] workers`, `serve --workers`; 0.18) | supervisor memory; `<home>/config.toml` | `server/bootstrap/gateway/` |
-| Central admission for gateway workers (tickets each worker holds; 0.18) | supervisor memory | `inference/serving/broker.py`, `server/services/gateway/` |
-| A gateway worker's copies: route table (watched), quota leases, its supervisor stream (0.18) | worker memory, rebuilt from the supervisor | `inference/serving/gateway/` |
-| The tokenizer lanes: each model's tokenizer and template, the PrefixStore of encoded prompt segments (only for pools whose engines stream KV events, with the `[kv]` extra; 0.19) | lane processes' memory, beside the routing process | `inference/serving/prompts/` |
-| Metrics (rendered at `/metrics`) | gateway memory (0.18: the supervisor merges its workers') | `core/telemetry`, `inference/serving/metrics.py`, `server/services/metrics.py` |
-| Engine logs | `<home>/state/logs/` (one per worker) | `core/process/output.py` |
-| The gateway's own log and access lines | stderr, text or JSON lines | `core/telemetry/log_format.py`, `server/api/telemetry.py` |
+| Running replicas, placement, queues | gateway memory (with `[gateway] workers` > 1: the supervisor's, one copy; 0.18) | `coordinator/` |
+| Gateway workers' shape and lifecycle (`[gateway] workers`, `serve --workers`; 0.18) | supervisor memory; `<home>/config.toml` | `bootstrap/shapes/`, `gateway/workers/` |
+| Central admission for gateway workers (tickets each worker holds; 0.18) | supervisor memory | `coordinator/gateways/` |
+| A gateway worker's copies: route table (watched), quota leases, its supervisor stream (0.18) | worker memory, rebuilt from the supervisor | `gateway/link/` |
+| The tokenizer lanes: each model's tokenizer and template, the PrefixStore of encoded prompt segments (only for pools whose engines stream KV events, with the `[kv]` extra; 0.19) | lane processes' memory, beside the routing process | `router/prompts/` |
+| Metrics (rendered at `/metrics`) | gateway memory (0.18: the supervisor merges its workers') | `core/telemetry`, `coordinator/metrics.py`, `gateway/metrics.py` |
+| Engine logs | `<home>/state/logs/` (one per model) | `core/process/output.py` |
+| The gateway's own log and access lines | stderr, text or JSON lines | `core/telemetry/log_format.py`, `gateway/api/telemetry.py` |
 
 ### 3.5 What is already right, and what limits it
 
 **Right, and kept:** a strict layer chain checked by `tests/architecture/`; engines as registered
 strategies (`@register_engine`) rather than switches, each declaring how it batches; every asset
-pinned by size and sha256; engines isolated in their own venvs with a stdlib-only worker front;
+pinned by size and sha256; engines isolated in their own venvs with a stdlib-only worker API;
 a `WorkerLauncher` protocol already named as the seam for a remote launcher; lazy load, idle
 unload, LRU room-making and FIFO draining; the stdlib-only client contract Omnia vendors; one
 request id from the client to the engine, a `/metrics` whose labels are bounded by construction,
@@ -339,16 +463,16 @@ over the same protocol it would use across real machines.**
 Today's gateway process already contains both roles; the design names them and puts an
 interface between them.
 
-| Today (0.10) | Coordinator role | Node-agent role |
+| Today | Coordinator role | Node-agent role |
 |---|---|---|
-| `ModelManager` (registered refs, `forward`) | the cluster route table and pool registry | the replicas it supervises locally |
+| `ModelManager` (registered refs, `admit`) | the cluster route table and pool registry | the replicas it supervises locally |
 | `Placement` (per probe; `max_gpus`, offload, LRU, FIFO waits, draining) | cluster-wide placement over every agent's slices | a local admission check ("is the memory really free?") |
 | `DeviceProbe`s, `ProcessOwners` | consumes the inventory | runs the probes, reads owners, reports eligibility |
-| `WorkerPool` (pick by load, door, queues, scale-out) | the gateway keeps the per-pool queue and door | — |
-| `Worker`, `WorkerLauncher`, `ProcessTree` | — | starts, health-checks and stops engine processes |
+| `ReplicaPool` (pick by load, door, queues, scale-out) | the gateway keeps the per-pool queue and door | — |
+| `EngineProcess`, `WorkerLauncher`, `ProcessTree` | — | starts, health-checks and stops engine processes |
 | `IdleReaper` | idle policy (decides) | reports `last_used`, executes the unload |
-| `inference/install` (envs, weights) | the registry: what should exist | the installer: makes it exist on this node's disk |
-| `server/api`, `InferenceService`, tokens | gateway (data plane) | — |
+| `library/install` (envs, weights) | the registry: what should exist | the installer: makes it exist on this node's disk |
+| `gateway/api`, the `Pipeline`, tokens | gateway (data plane) | — |
 
 On a desktop the two roles stay in **one process**: the coordinator calls a `LocalAgent` object
 directly. The split is an interface, not a deployment requirement.
@@ -356,10 +480,8 @@ directly. The split is an interface, not a deployment requirement.
 ### 5.2 The agent contract
 
 The contract is defined once, as data classes and an abstract `NodeAgent` interface, in
-`inference/agents/` (since 0.11.0: `messages.py`, `node.py`, `local/`). It sits beside the
-engines it reads, in the layer below serving, rather than beside the client contract: the
-package root already holds its six subpackages, and the vendored `omnia_infer.client`, which
-Omnia copies, must stay small. The messages are frozen dataclasses of plain values that the
+`core/contracts/agent/` (`messages.py`, `node.py`, `protocol.py`): beside what the other boxes say to
+each other, and below all of them. The messages are frozen dataclasses of plain values that the
 client's `Codec` round-trips, so they cross HTTP unchanged. Implementations: `LocalAgent`
 (in-process calls), `RemoteAgent` (the same calls over HTTP), and a `FakeAgent` for tests.
 
@@ -434,9 +556,9 @@ loopback port of the coordinator's own. Simplifications, each to be lifted addit
   its models start again wherever placement puts them;
 - the timing is the coordinator's: a 5 s lease, a 1 s heartbeat, a 2 s long-poll. A lease runs
   out after 5 s without a report (time the coordinator itself did not run counts against
-  none, 1.7.2: it could read no report then); the fleet loses an agent at once when its process exits
-  (and kills, by the group ids it last reported, the engines it left on POSIX); an agent lost
-  but alive for three leases is killed and started again; an agent with no answer from the
+  none, 1.7.2: it could read no report then); the fleet loses an agent at once when its process
+  exits (and kills, by the group ids it last reported, the engines it left on POSIX); an agent
+  lost but alive for three leases is killed and started again; an agent with no answer from the
   coordinator for three leases unloads everything and exits;
 - the agent looks before it starts anything (the device is its own, eligible, and has the
   launch's `device_mib` free) and refuses rather than overcommit (D4).
@@ -517,7 +639,11 @@ id>/<generation>`. The certainty of phase 2 is kept: the proxy answers `503` wit
 refused the connection), and that, like a connection to the proxy that could not be made, is
 sent again within `load_wait_seconds`; anything after the proxy began to forward is never sent
 again. Streams pass through chunk by chunk, and a caller that leaves closes the engine's
-response at once. A node whose proxy cannot be connected to three times in a row is lost
+response at once. An engine says whether it keeps its connections (`Engine.keeps_connections`):
+`llama-server` ends one after a streamed reply although it promised to keep it, and a request
+already on its way there would be lost, answered or not nobody could say. So each request to it has
+a connection of its own (`Connection: close`; to a node's proxy the header
+`X-Omnia-Engine-Connection: close`, for the proxy's own connection to the engine). A node whose proxy cannot be connected to three times in a row is lost
 (`unreachable`) as a lease that runs out is, and the requests it held on quiet connections fail
 then. This host's agents keep the direct path: a `per-gpu` request is byte-identical to 0.13's.
 
@@ -658,7 +784,7 @@ The control plane publishes a **route table** to the data plane: for each model 
 replicas, their addresses and static attributes (device kind, role, engine), plus a stream of
 load updates. Gateways never place; when no replica of a model exists, the gateway asks the
 coordinator to place one and holds the request in the model's waiting room, exactly as
-`WorkerPool.pick()` does today. From 0.15 the route table is a schema of its own
+`ReplicaPool.pick()` does today. From 0.15 the route table is a schema of its own
 (`omnia.routing.v1`) that the gateway reads only through a `RouteTableSource`; it also carries
 the routing profiles and admission limits, so `config.toml` is read by the coordinator alone and
 a gateway in another language would never parse it (section 6.13).
@@ -668,7 +794,7 @@ a gateway in another language would never parse it (section 6.13).
 pool's order, `READY` once started and `STARTING` while starting, each with its node, device,
 address and the engine gauges its agent last reported; the profile, absent for a pool of one
 replica; the limits; whether the pool drains), so in process the table is never stale. Every
-pool chooses over the row its source gives (`WorkerPool._routes`; its own row while
+pool chooses over the row its source gives (`ReplicaPool._routes`; its own row while
 unregistered). Out of process, the whole table is a state-of-the-world snapshot, versioned
 within a random epoch per coordinator run (a version only when its content changed), served by
 `Watch` (`POST /omnia.routing.v1.RouteTable/Watch`, a long-poll answered at once for another
@@ -676,7 +802,7 @@ epoch or an older version, else on a change or after at most 30 s) on the run se
 listener (`serve --agents per-gpu`); a node's credential never reads it, and a desktop serves
 none. A watcher looks again every 0.5 s besides the pools' change signal, so an external
 reader is at most that tick, one agent heartbeat (1 s on this host, a fifth of the lease for a
-node) and its round trip behind. Admission and the send stay in `WorkerPool` until 0.18: only the
+node) and its round trip behind. Admission and the send stay in `ReplicaPool` until 0.18: only the
 choice moved behind the table.
 
 *Since 0.18* (D27, D29). With `[gateway] workers` above 1 the data plane is N gateway worker
@@ -720,7 +846,7 @@ named **profile**:
 
 | Stage | Plugins (first ones to build) |
 |---|---|
-| Filters | model and mode match (today's `ModelResolver`); device kind (`X-Omnia-Mode`); role (prefill, decode, encode); not draining; healthy |
+| Filters | model and mode match (today's `Resolve`); device kind (`X-Omnia-Mode`); role (prefill, decode, encode); not draining; healthy |
 | Scorers (weighted) | **load**: in-flight + waiting **as the gateway counts them** (cheap, always on, and exact at dispatch time, when engine gauges still lag behind a burst); **queue depth** and **KV utilisation** from engine metrics; **prefix affinity** (approximate: hash of the prompt's leading blocks seen recently per replica; precise: the KV block index of section 6.6); **session affinity** (a conversation keeps returning to the replica that holds its earlier turns); **token load** (prompt tokens queued but not yet prefilled, plus the uncached part of this prompt) |
 | Picker | max score, ties broken at random; weighted random for gentle spreading |
 | Profile handler | single profile (default); P/D (pick a decode replica, then decide whether a separate prefill pays, and pick a prefill replica); E/P/D for multimodal |
@@ -741,7 +867,7 @@ This is a scorer plus a saturation detector, not a separate system.
 - To coordinator: subscribe to the route table and load updates; `ensure(model_ref)` when no
   replica exists (the gateway then waits within `load_wait_seconds`).
 - To replicas/agents: HTTP (the OpenAI-compatible engine API) with a request id header.
-- Router plugin interface: `Filter.filter(request, candidates) -> candidates`,
+- Router plugin interface: `Filter.keep(request, candidates) -> candidates`,
   `Scorer.score(request, candidates) -> {replica: 0..1}`, `Picker.pick(scores) -> replica`,
   each reading a shared, read-only snapshot of replica attributes and metrics. A scorer with no
   evidence for a candidate returns a neutral middle score rather than zero, so a missing signal neither
@@ -752,13 +878,13 @@ This is a scorer plus a saturation detector, not a separate system.
   spellings onto it. It is the cache-affinity signal for engines that publish no KV events
   (llama.cpp, MLX).
 
-**Evolution.** `ModelResolver` becomes the first filter. `WorkerPool.pick()`'s "least loaded"
+**Evolution.** `Resolve` becomes the first filter. `ReplicaPool.pick()`'s "least loaded"
 becomes the load scorer. `RequestQueue` and the pool's door stay in the gateway as the admission
 stage. `StreamRelay` stays. `ScopePolicy`, `TokenStore` and `Lockout` stay in the gateway's
 policy package.
 
-**Since 0.12.0.** The pipeline runs in-process, per pool, in `inference/serving/routing/` (a pure
-package: stdlib, `core` and `client` only, layer rule L13), and only for a model whose
+**Since 0.12.0.** The pipeline runs in-process, per pool, in `router/` (a pure
+package: stdlib, `core` and `client` only, layer rule L1), and only for a model whose
 `[replicas."<id>"] max` is above 1; a pool of one replica picks exactly as before and never
 parses a body. It ships filters `free_slot` (never queue behind a full replica while another has
 a free slot) and `balanced` (drop a replica loaded more than `max(4, ⌈0.25 × least⌉)` above the
@@ -797,7 +923,7 @@ was refused (seen at 48 clients over 2 replicas). The saturation detector still 
 replica, full or not, so `shadow` and `enforce` mean what they meant; a pool of one replica has
 no router and is unchanged.
 
-**Since 0.15.** The choice is `RouteChooser`'s (`routing/chooser.py`), one per pool, over the
+**Since 0.15.** The choice is `RouteChooser`'s (`router/chooser.py`), one per pool, over the
 pool's route-table row and the gateway's own counts (`ReplicaCount`: load, waiting, a full
 room): only `READY` replicas the gateway counts, in table order; none while the row drains (the
 pool has already waited at its door); with no profile, the least loaded, ties to the first, the
@@ -840,16 +966,16 @@ replicas: a shared per-model room (late binding, not built in 0.18: D17) is the 
 **Since 0.17 (D25, D26).** For a pool whose engines publish KV events (vLLM with `max` above 1
 and `[engines.vllm] kv_events = true`: opt-in, as the live check below did not pass its bar),
 the `prefix` scorer is **precise**: it reads the engines' own
-index (`routing/kv_index.py`, section 6.6) instead of the router's memory of where it sent a
-prompt. A request reads as before; then, in `WorkerPool.forward` (an await, never inside
-`route()`), a prompt with at least one full 512-character chunk is tokenised by the
-least-loaded running replica's own `/tokenize` (the engine renders the chat template exactly as
-the request will be; 100 ms bound, else approximate) and keyed into 16-token blocks. When every
-candidate (after the full rooms and the filters) streams live events at the request's block
-size, `prefix` is the tier-weighted share of the prompt's blocks a replica holds as a leading
-run; otherwise, or for llama.cpp, MLX, a tokenize call that failed or a prompt with non-text
-parts, it is 0.12's approximate scorer, unchanged. A precise pick counts the blocks it predicts
-held (`omnia_infer_router_prefix_blocks_total`), notes the predicted cached tokens on the
+index (`router/memory/kv_index.py`, section 6.6) instead of the router's memory of where it sent a
+prompt. A request reads as before; then, in `PoolAdmission.admit` (`admit_read`, for a request that
+a gateway worker has read; an await, never inside `route()`), a prompt with at least one full
+512-character chunk is tokenised by the least-loaded running replica's own `/tokenize` (the engine
+renders the chat template exactly as the request will be; 100 ms bound, else approximate) and keyed
+into 16-token blocks. When every candidate (after the full rooms and the filters) streams live events
+at the request's block size, `prefix` is the tier-weighted share of the prompt's blocks a replica
+holds as a leading run; otherwise, or for llama.cpp, MLX, a tokenize call that failed or a prompt
+with non-text parts, it is 0.12's approximate scorer, unchanged. A precise pick counts the blocks it
+predicts held (`omnia_infer_router_prefix_blocks_total`), notes the predicted cached tokens on the
 request for the reply's reported ones, and adds the prompt's blocks to the chosen replica as
 **speculative** entries for 10 s, so a burst sharing a new prefix follows the first pick before
 any event arrives. A new scorer, `kv_room` (`1 - kv_usage`, the engine's own gauge from the
@@ -863,7 +989,7 @@ profile names it: the live ablation (W1b, section 6.13) found 0.5 no better than
 0.80 against 0.81, TTFT p50 1.58 s against 1.58 s), so it is not turned on by default.
 
 **Since 0.18 (D27–D30).** The gateway has two shapes behind one `Gateway` interface
-(`server/bootstrap/gateway/`), chosen once by `ServerRunner`. `[gateway] workers = 1` (the
+(`bootstrap/shapes/`), chosen once by `ServerRunner`. `[gateway] workers = 1` (the
 default, `serve --workers 1`) is `SingleProcessGateway`: 0.17's one process, its answers byte for
 byte 0.17's (a recorded session replayed as a golden, `test_single_identity.py`).
 `[gateway] workers = N` (2 to 32) is `MultiProcessGateway`: the supervisor binds the public
@@ -878,15 +1004,15 @@ table's `tokenize_path`), the send to the engine and the stream relay. Everythin
 *Admission stays central* (D29). Before each send a worker sends `Admit` (the model, the mode,
 the tenant's flow, and the request's routing digest: its prefix chunk hashes, its session and,
 once tokenised, its KV block keys) on its `omnia.gateway.v1` stream; the supervisor's
-`AdmissionBroker` runs exactly what one process runs, `ModelManager.admitted` →
-`WorkerPool.admitted` (resolve, ensure a replica, the router, the fair rooms, displacement, the
+`AdmissionBroker` asks what one process asks, the `PoolAdmission`: `ModelManager.admit` →
+`ReplicaPool.admit` (resolve, ensure a replica, the router, the fair rooms, displacement, the
 saturation detector, the KV index's speculation), and answers `Admitted` with a ticket and the
 replica's address, or `Refused` with the reason one process raises (the worker raises it as the
 same exception, so the client sees the same status, body and `Retry-After`). The worker then
 sends to the engine itself and reports `Release(ticket, outcome)` (and `StreamEnded` for a
 stream that held its slot), so the slot frees exactly when it would in one process. A send that
-never reached the engine comes back `UNSENT` and the supervisor re-admits it, as `WorkerPool`
-retries a replica that refused a connection. Since the supervisor decides in arrival order over
+never reached the engine is released `UNSENT` and asked for again, as one process asks again
+after a replica that refused a connection. Since the supervisor decides in arrival order over
 the same state, N workers decide as one process would for the same arrivals: fairness across
 tenants, priority classes, displacement and quotas hold across workers, not per worker (a
 500-case property test against the one-process oracle). What is per worker: the wrong-token
@@ -906,11 +1032,11 @@ then stops its own server and the replicas.
 
 **Since 0.19 (D31–D34).** The process that routes (the gateway in one process, the supervisor
 with workers) tokenises prompts itself for a pool whose engines stream KV events, with the
-model's own tokenizer and chat template (`inference/serving/prompts/`, the `[kv]` extra), in
+model's own tokenizer and chat template (`router/prompts/`, the `[kv]` extra), in
 tokenizer lanes of its own (section 6.6); the engine's `/tokenize` is the fallback (D26) for a
 request the lanes cannot render, files not on this machine, or the extra not installed, and the
 reference of a shadow check that turns local tokenising off for a model at its first difference.
-`WorkerPool.keyed` is the one place a request is keyed, in both shapes: a gateway worker no
+`ReplicaPool.keyed` is the one place a request is keyed, in both shapes: a gateway worker no
 longer tokenises but sends the request itself with its `Admit` (`prompt`), and the supervisor
 keys it before admitting it, so a node-proxied replica routes precisely too (0.18's departure
 lifted). A request's keys may be partial (an exact leading prefix, its prompt's tokens
@@ -950,14 +1076,14 @@ worker's counters and histograms survive its end: a draining worker sends its me
 just before `Bye` (`MetricsSnapshot`, call 0), what a gone worker last showed is kept and summed
 in (`RetiredSums`; a recycled worker whose process has exited is forgotten only once its stream
 said `Bye` or closed, so that last snapshot is read first), and a worker that misses a scrape shows its last answer, so no merged counter
-goes down across a kill or a recycle. *Draining nodes.* A replica whose agent drains is never chosen (`WorkerPool.retire`,
+goes down across a kill or a recycle. *Draining nodes.* A replica whose agent drains is never chosen (`ReplicaPool.retire`,
 section 5.2).
 
 **Since 1.1 (D44).** The gateway worker is replaceable, and replaced: `[gateway] worker = "go"`
 starts N native workers (`native/go/gateway-worker`, Go's standard library only) in place of N
 `omnia-infer gateway` processes, through `PROCESS.md`'s argv, environment and exit codes, with
 no wire change. `MultiProcessGateway` depends only on one abstraction,
-`GatewayWorker` (`server/bootstrap/gateway_workers/`): start, health, stop and recycle
+`GatewayWorker` (`gateway/workers/`): start, health, stop and recycle
 are `PROCESS.md`'s, run alike by the fleet over the channel, so an implementation says only what
 runs (its executable) and whether it can run here (`prepare`). `PythonGatewayWorker` is
 omnia-infer's own; `GoGatewayWorker` is the pinned binary of this platform and this exact
@@ -1084,7 +1210,7 @@ rule of the autoscaler.
 **Responsibilities**
 
 - Own one **slice** (one GPU, several GPUs, or the CPU) on one machine.
-- Probe devices (today's `devices/probes/*`), read process owners for `exclusive`, report.
+- Probe devices (today's `core/devices/probes/*`), read process owners for `exclusive`, report.
 - Start replicas from a launch spec (today's `Engine.launch()` result), supervise their process
   trees, health-check them, stop them, and keep their run logs.
 - Install engine envs and fetch weights on its own disk, verifying sha256, on command. An engine
@@ -1098,7 +1224,7 @@ rule of the autoscaler.
 **Interfaces.** Implements `NodeAgent`; exposes a data port (phase 2+); talks to engines on
 loopback only.
 
-**Evolution.** `Worker`, `LocalProcessLauncher`, `ProcessTree`, `devices/*` and
+**Evolution.** `Worker`, `LocalProcessLauncher`, `ProcessTree`, `core/devices/*` and
 `inference/install/*` move under the agent. The agent never imports the gateway's packages; the
 existing layer tests gain a rule for it. The `omnia-infer agent --join <url>` command is new; on
 a desktop the agent is constructed in-process by `serve`.
@@ -1126,12 +1252,155 @@ end those its last run left.
 ### 6.5 Replica runtime
 
 **Responsibilities.** Run one model in one engine and expose the engine's own OpenAI-compatible
-server (llama.cpp, vLLM, SGLang, MLX) or omnia's stdlib worker front (STT, TTS, image,
-embeddings).
+server (llama.cpp, vLLM, MLX) or a worker of ours (every other kind).
 
-**Engine adapters.** Today's `Engine` ABC (builds per platform and mode, options, `launch()`,
-`support()`) is the adapter interface and stays. It gains declared **capabilities** the router
-and coordinator read:
+**An engine is one folder, `engines/<kind>/backends/<name>/`, with two halves.** `engine.py` is
+what the server knows of it: where it runs, what it installs, how it starts. `worker/` runs in the
+engine's own environment, where the engine's package is. Neither can import the other. They meet in
+the command line `launch()` writes, and over HTTP:
+
+<!-- drawn from the code: halves -->
+```mermaid
+flowchart TB
+    subgraph server["the server's Python"]
+        engine["<b>FasterWhisperEngine</b><br/>faster_whisper/engine.py"]
+        gateway["gateway"]
+    end
+    subgraph worker["the engine's environment"]
+        run["worker/run.py"]
+        half["<b>FasterWhisperRecogniser</b><br/>faster_whisper/worker/recogniser.py"]
+    end
+    engine -->|"launch(): python -m omnia_infer.engines.worker<br/>stt.backends.faster_whisper.worker:FasterWhisperRecogniser<br/>--model-id --model-dir --settings --host --port"| run
+    run -->|"load(), then api()"| half
+    gateway -->|"a request, over HTTP"| half
+```
+
+An engine that brings a server of its own (those that write text) has no `worker/`: its `launch()`
+starts that server.
+
+**The server's half.** A box is a parent: its file, what it does for the engines that extend it,
+and what they still have to write. A rounded one is an engine, with what it answers otherwise than
+its parent. All of them have a `label` and a table of `builds`.
+
+<!-- drawn from the code: server -->
+```mermaid
+flowchart LR
+    TextEngine["<b>TextEngine</b><br/>text/base.py<br/>Text in, text out: how long a request may be, and what its cache takes.<br/><i>to write: launch</i>"]
+    Engine["<b>Engine</b><br/>base.py<br/>One way of running models of one kind: what it runs on, what it installs, how it starts.<br/><i>to write: kind, launch</i>"]
+    VllmServerEngine["<b>VllmServerEngine</b><br/>text/vllm_server/base.py<br/>vLLM's own server: its command, how many requests it batches, where it says its load.<br/><i>to write: default_max_num_seqs, launch</i>"]
+    SpeechToTextEngine["<b>SpeechToTextEngine</b><br/>stt/base.py<br/>Speech in, text out: the model's folder, its language, and how a live stream is decoded.<br/><i>to write: worker</i>"]
+    WorkerEngine["<b>WorkerEngine</b><br/>base.py<br/>An engine served by a worker of ours: its command line, settings and environment.<br/><i>to write: kind, worker</i>"]
+    TextToSpeechEngine["<b>TextToSpeechEngine</b><br/>tts/base.py<br/>Text in, speech out.<br/><i>to write: worker</i>"]
+    EmbeddingEngine["<b>EmbeddingEngine</b><br/>embeddings/base.py<br/>Texts in, vectors out.<br/><i>to write: worker</i>"]
+    ImageEngine["<b>ImageEngine</b><br/>image/base.py<br/>Words in, a picture out.<br/><i>to write: worker</i>"]
+    OcrEngine["<b>OcrEngine</b><br/>ocr/base.py<br/>A page's image in, its text and layout out.<br/><i>to write: worker</i>"]
+    VoiceActivityEngine["<b>VoiceActivityEngine</b><br/>vad/base.py<br/>A live recording in, where it is speech out.<br/><i>to write: worker</i>"]
+    LlamaCppEngine(["<b>LlamaCppEngine</b><br/>can_offload, offloaded, sequence_limit, context_tokens, unused_context, trained_context, kv_cache_mib, catalog_options"])
+    MlxEngine(["<b>MlxEngine</b><br/>catalog_options"])
+    VllmEngine(["<b>VllmEngine</b><br/>publishes_kv_events, local_tokenizer, can_offload, unused_context, offloaded"])
+    VllmMetalEngine(["<b>VllmMetalEngine</b><br/>fitted, kv_cache_mib, unused_context"])
+    FasterWhisperEngine(["<b>FasterWhisperEngine</b><br/>worker_settings"])
+    MlxWhisperEngine(["<b>MlxWhisperEngine</b>"])
+    NemoEngine(["<b>NemoEngine</b>"])
+    ParakeetMlxEngine(["<b>ParakeetMlxEngine</b>"])
+    SherpaOnnxEngine(["<b>SherpaOnnxEngine</b>"])
+    Wav2Vec2OnnxEngine(["<b>Wav2Vec2OnnxEngine</b><br/>catalog_options, worker_settings"])
+    KokoroEngine(["<b>KokoroEngine</b>"])
+    PiperEngine(["<b>PiperEngine</b>"])
+    VieneuEngine(["<b>VieneuEngine</b>"])
+    SentenceOnnxEngine(["<b>SentenceOnnxEngine</b>"])
+    DiffusersEngine(["<b>DiffusersEngine</b><br/>catalog_options, weights_dir, worker_settings, worker_env"])
+    AppleVisionEngine(["<b>AppleVisionEngine</b>"])
+    RapidOcrEngine(["<b>RapidOcrEngine</b>"])
+    SileroEngine(["<b>SileroEngine</b>"])
+    TextEngine --- LlamaCppEngine
+    TextEngine --- MlxEngine
+    TextEngine --- VllmServerEngine
+    Engine --- TextEngine
+    Engine --- WorkerEngine
+    VllmServerEngine --- VllmEngine
+    VllmServerEngine --- VllmMetalEngine
+    SpeechToTextEngine --- FasterWhisperEngine
+    SpeechToTextEngine --- MlxWhisperEngine
+    SpeechToTextEngine --- NemoEngine
+    SpeechToTextEngine --- ParakeetMlxEngine
+    SpeechToTextEngine --- SherpaOnnxEngine
+    SpeechToTextEngine --- Wav2Vec2OnnxEngine
+    WorkerEngine --- SpeechToTextEngine
+    WorkerEngine --- TextToSpeechEngine
+    WorkerEngine --- EmbeddingEngine
+    WorkerEngine --- ImageEngine
+    WorkerEngine --- OcrEngine
+    WorkerEngine --- VoiceActivityEngine
+    TextToSpeechEngine --- KokoroEngine
+    TextToSpeechEngine --- PiperEngine
+    TextToSpeechEngine --- VieneuEngine
+    EmbeddingEngine --- SentenceOnnxEngine
+    ImageEngine --- DiffusersEngine
+    OcrEngine --- AppleVisionEngine
+    OcrEngine --- RapidOcrEngine
+    VoiceActivityEngine --- SileroEngine
+```
+
+**The worker's half,** drawn the same way:
+
+<!-- drawn from the code: workers -->
+```mermaid
+flowchart LR
+    WhisperRecogniser["<b>WhisperRecogniser</b><br/>stt/worker/whisper/base.py<br/>Whisper's segments, prompts, and scores of candidate transcripts.<br/><i>to write: detect, encode, load, multilingual, probabilities, recognise</i>"]
+    Recogniser["<b>Recogniser</b><br/>stt/worker/base.py<br/>Decodes a recording or a live stream, and writes the reply in the format asked for.<br/><i>to write: load, recognise</i>"]
+    EngineWorker["<b>EngineWorker</b><br/>worker/base.py<br/>One model in one process, loaded once.<br/><i>to write: api, load</i>"]
+    PieceRecogniser["<b>PieceRecogniser</b><br/>stt/worker/pieces/base.py<br/>Cuts a long recording where it is silent, and puts what an engine hears together again.<br/><i>to write: hear, load, piece_seconds</i>"]
+    Synthesizer["<b>Synthesizer</b><br/>tts/worker/base.py<br/>Finds the voice asked for, and makes a sound file of the samples an engine speaks.<br/><i>to write: load, sample_rate, speak</i>"]
+    Embedder["<b>Embedder</b><br/>embeddings/worker/base.py<br/>Takes one text or many, and sends an engine's vectors in their order.<br/><i>to write: embed, load</i>"]
+    ImageGenerator["<b>ImageGenerator</b><br/>image/worker/base.py<br/>Checks the size asked for, and sends the picture an engine makes as a PNG.<br/><i>to write: generate, load</i>"]
+    PageReader["<b>PageReader</b><br/>ocr/worker/base.py<br/>Opens the picture or the PDF, and puts the lines an engine reads into blocks.<br/><i>to write: load, read</i>"]
+    VoiceDetector["<b>VoiceDetector</b><br/>vad/worker/base.py<br/>Takes the live sound at any rate, and hands it to an engine window by window.<br/><i>to write: listen, load</i>"]
+    FasterWhisperRecogniser(["<b>FasterWhisperRecogniser</b><br/>describe, samples_of"])
+    MlxWhisperRecogniser(["<b>MlxWhisperRecogniser</b><br/>describe"])
+    NemoRecogniser(["<b>NemoRecogniser</b><br/>describe, native_streamer"])
+    ParakeetMlxRecogniser(["<b>ParakeetMlxRecogniser</b><br/>native_streamer, describe"])
+    SherpaOnnxRecogniser(["<b>SherpaOnnxRecogniser</b><br/>word_timestamps, describe"])
+    Wav2Vec2PhonemeRecogniser(["<b>Wav2Vec2PhonemeRecogniser</b><br/>word_timestamps, describe, reply, score"])
+    KokoroSynthesizer(["<b>KokoroSynthesizer</b>"])
+    PiperSynthesizer(["<b>PiperSynthesizer</b>"])
+    VieneuSynthesizer(["<b>VieneuSynthesizer</b><br/>voice_for"])
+    SentenceEmbedder(["<b>SentenceEmbedder</b>"])
+    DiffusersGenerator(["<b>DiffusersGenerator</b><br/>describe"])
+    AppleVisionReader(["<b>AppleVisionReader</b>"])
+    RapidOcrReader(["<b>RapidOcrReader</b>"])
+    SileroDetector(["<b>SileroDetector</b>"])
+    WhisperRecogniser --- FasterWhisperRecogniser
+    WhisperRecogniser --- MlxWhisperRecogniser
+    Recogniser --- WhisperRecogniser
+    Recogniser --- NemoRecogniser
+    Recogniser --- PieceRecogniser
+    Recogniser --- Wav2Vec2PhonemeRecogniser
+    EngineWorker --- Recogniser
+    EngineWorker --- Synthesizer
+    EngineWorker --- Embedder
+    EngineWorker --- ImageGenerator
+    EngineWorker --- PageReader
+    EngineWorker --- VoiceDetector
+    PieceRecogniser --- ParakeetMlxRecogniser
+    PieceRecogniser --- SherpaOnnxRecogniser
+    Synthesizer --- KokoroSynthesizer
+    Synthesizer --- PiperSynthesizer
+    Synthesizer --- VieneuSynthesizer
+    Embedder --- SentenceEmbedder
+    ImageGenerator --- DiffusersGenerator
+    PageReader --- AppleVisionReader
+    PageReader --- RapidOcrReader
+    VoiceDetector --- SileroDetector
+```
+
+What several engines need stands once: in the parent they extend, or in a part beside it that is
+named for what it does (`engines/worker/runtimes/onnx.py`, `engines/stt/worker/streaming/`). What one engine
+needs lies in its folder. So a new engine is one new folder: `tests/engines/test_registry.py` lays a
+made-up one of every kind into a copy of the package and serves with it. A test draws the three
+pictures from the code, and fails when they are behind it.
+
+**Capabilities.** The server's half also declares what the router and the coordinator read of it:
 
 | Capability | Used by | Example |
 |---|---|---|
@@ -1150,7 +1419,7 @@ tests: *ready?*, *which models do you serve?*, *generate* (streaming; cancelling
 the request in the engine, so a client that goes away frees its slot), *health*, *metrics*, and a
 *drain timeout* honoured on SIGTERM (finish in-flight requests, then exit). Engines that already
 serve OpenAI-compatible HTTP satisfy it through their own server; the stdlib workers satisfy it
-through `workers/server.py`.
+through `engines/worker/server.py`.
 
 **Launch profiles are layered.** What a replica is started with is merged from three layers, in
 a fixed order: the **engine base** (the engine's env, its argv template, its shutdown policy:
@@ -1231,8 +1500,8 @@ only needs to know that a draft model adds memory to the replica's requirement.
 business (vLLM, SGLang). A replica asks for *k* devices; the first version keeps them on one
 agent; a replica spanning agents (multi-node tensor/pipeline parallel) is an open question.
 
-**Evolution.** `inference/engines/*` stays. A new `engines/text/sglang.py` is an ordinary
-registered engine. The worker front (`workers/server.py`) gains `/metrics` so non-LLM engines
+**Evolution.** `engines/*` stays. A new `engines/text/backends/sglang/` is an engine like any
+other. The worker API (`engines/worker/server.py`) gains `/metrics` so non-LLM engines
 report load the same way.
 
 *As built in 0.17:* two capabilities are real. `kv_events`: `TextEngine.publishes_kv_events`
@@ -1373,14 +1642,14 @@ engine options for vLLM; placement counting host RAM and disk used by KV tiers.
 
 *As built in 0.17 (D25, D26):*
 
-- **Keys.** Omnia keys a block itself, from its token ids (`engines/kv/keys.py`,
+- **Keys.** Omnia keys a block itself, from its token ids (`core/contracts/kv/keys.py`, `core/kv_keys/`,
   `contracts/omnia/kv/v1/kv.proto`): `seed = blake2b-64("omnia.kv.v1" 0x1f model 0x1f
   block_tokens)`, then each full block's key is `blake2b-64(parent ++ its ids as uint32 LE)`.
   The gateway never reproduces an engine's own hashes, which change with its version and seed.
 - **The relay.** The engine (vLLM 0.16) publishes `BlockStored`, `BlockRemoved` and
   `AllBlocksCleared` as MessagePack batches on a ZeroMQ PUB socket; on a plain loopback address
   vLLM's publisher *connects*, so the agent listens there (ZMTP 3.0 and MessagePack on the
-  standard library, no thread, `engines/kv/`). Once a run is READY, its agent (`KvRelay`, in
+  standard library, no thread, `agent/kv/`). Once a run is READY, its agent (`KvRelay`, in
   every agent process, and in process for the desktop's `LocalAgent`) reads each message, maps
   each engine hash to omnia's key (`KvKeyer`: a FIFO map of 131,072 entries per run, never pruned
   on removal so a later chain finds its parent; a block with an unknown parent, a LoRA adapter
@@ -1481,9 +1750,10 @@ takes from outside, each with what uses it (`used_by`): the engine locks' pip ro
 and target (with the `--exclude-newer` time that makes `scripts/deps/lock_engines.py` reproduce each
 lock byte for byte under the manifest's own `uv`), llama.cpp's archives, the shared cuBLAS
 wheels, the python-build-standalone builds and every catalog variant's weights. Nothing reads
-it at run time: `omnia-infer deps generate` renders `inference/engines/pins.py`,
-`inference/catalog/entries/weights.py` and the Kokoro worker's `workers/tts/pins.py` from it,
-and the engines, the Python provisioner and the catalog read those. `deps check` (offline, a CI
+it at run time: `omnia-infer deps generate` renders `engines/builds/pins.py`, the native gateway
+worker's `gateway/workers/go/pins.py`, `library/catalog/entries/weights.py` and the pins of an engine
+that needs some of its own (llama.cpp's archives, the files Kokoro's worker checks) in that
+engine's folder, and the engines, the Python provisioner, the gateway and the catalog read those. `deps check` (offline, a CI
 job) keeps the generated modules, the locks' sha256s and the roots' specs in step with it, and
 `deps impact` follows `used_by` to the engines, models, modules and tests a bump touches (and
 the tests of every module importing one of those modules), so a pin-only PR runs only those
@@ -1492,9 +1762,9 @@ tests (D39).
 *As built in 1.1: per-machine speed.* "Worth offering here" is no longer a flag a text model
 carries. Each text variant carries its cost per token (`ModelCost`: the share of its weights one
 token reads, its KV bytes a token, its active parameters, read from the model's `config.json` at
-its pinned revision), and `SpeedEstimator` (`catalog/offer/speed.py`) turns it into decode and
+its pinned revision), and `SpeedEstimator` (`library/catalog/offer/speed/estimator.py`) turns it into decode and
 prompt tokens a second on this host before anything is downloaded: a roofline over the device's
-vendor bandwidth and FP16 figures (`devices/machine/hardware.py`, every row citing its page)
+vendor bandwidth and FP16 figures (`library/catalog/offer/speed/hardware.py`, every row citing its page)
 and a backend's prior efficiency. A text mode is viable when it fits and its estimate reaches
 5 tokens a second; the listing says the estimate (`ModelModeState.speed`, additive). After a
 prepare, and after a fetch while nothing was measured, `CalibrateStep` loads the smallest
@@ -1506,7 +1776,7 @@ fails its job (`omnia_infer_calibrations_total{engine,mode,outcome}`); `omnia-in
 calibrate` measures again on demand. Other kinds keep their static `ModeFit.viable`, and a
 device with no row has no estimate until it is calibrated (D40).
 
-**Evolution.** `inference/catalog` stays package data. `inference/install` moves to the agent.
+**Evolution.** `library/catalog` stays package data. `library/install` moves to the agent.
 `ModelLibrary` and `InstallRecord` become per-agent reports aggregated by the coordinator. The
 `/admin/models` contract keeps its shape and gains a per-node breakdown.
 
@@ -1531,7 +1801,7 @@ routing, and adds **pipelines** where one request uses several models.
   gateway may store them in a short-lived blob area and pass a reference to replicas on the same
   node.
 
-**Evolution.** `inference/engines/{stt,tts,image,embeddings}` and their `workers/*` stay. New:
+**Evolution.** `engines/{stt,tts,image,embeddings}` and their `workers/*` stay. New:
 a pipeline definition (data in the catalog or config) and a pipeline runner in the gateway's
 services.
 
@@ -1814,6 +2084,15 @@ tolerances, and the FLOPs and bytes each case moves.
 in the catalog, and a `bench kernels` harness. Nothing changes for engines that do not accept
 plugins.
 
+**Where it lies since 1.8 (D54).** One package, `extensions/omnia_ext/`: `kernels/` is the op library
+(`ops/<op>/` with one folder per chip, and in `blocks/` the pieces of kernel code that several ops put
+together), `mlx/` what plugs it into mlx-lm's server (`bindings/`, `models/`, `patches/`), `base.py`,
+`registry.py` and `guard.py` the frame both stand on; `tests/` and `bench/` beside it have the same tree.
+It is no wheel any more: it reaches an engine with omnia-infer's own code, in the copy every engine's
+environment is pointed at. An `Extension` is an `Optimisation` now, a `KernelImpl` a `Kernel`,
+`SplitkSizing` `RowGrid`, `splitk.h` `threading/parallel_rows.h`. CONTRIBUTING.md ("Kernels and
+extensions") describes it as it is; the two paragraphs below tell how it was built and measured.
+
 **As built in 1.1 (D41).** The op library is `extensions/kernels/` (the wheel
 `omnia-kernels`; `src/omnia_kernels/`, its tests in `tests/` mirroring it, its
 microbenchmarks in `bench/`): `core/registry.py` reads every `ops/<op>/op.toml` strictly,
@@ -1908,7 +2187,7 @@ section is omnia-infer's version of that rule; the evidence is in the research's
    `spawn` (safe on Windows); until then the engine renders (D15). *As built in 0.19 (D31):* it
    did show (0.17's 21 ms engine call), and the routing process's tokenizer lanes are `spawn`
    processes of their own that dial it back on loopback (a `ProcessPoolExecutor`'s queue and
-   management thread cost more per call than the socket's two writes); `prompts/pool.py` is C1's
+   management thread cost more per call than the socket's two writes); `router/prompts/lanes/pool.py` is C1's
    one allow-listed module.
 4. **Free-threaded Python is watched, not relied on.** It is supported from Python 3.14 (PEP
    779), but the engines' wheels, uvicorn and httpx would all have to be free-thread clean first.
@@ -1939,7 +2218,7 @@ what the gateway adds is counted; `bench` also gains `omnia_infer_process_cpu_se
 **The recorded baseline (0.15).** `bench --overhead` is `bench --baseline-url`: the same plan
 straight to an engine, then through the gateway, with an `overhead` line (TTFT p50 and p99 and
 E2E p99 added; the share of p99 TTFT; whether the trigger above is met). The rig,
-`tests/fakes/overhead.py`, serves the `/v1` surface (chat router, inference service, telemetry
+`tests/fakes/overhead.py`, serves the `/v1` surface (chat router, pipeline, telemetry
 middleware) over a pool of two `fake-engine` replicas with the default routing profile, so every
 request is routed, and measures the gateway's own CPU per 1000 requests (`time.process_time()`;
 bench runs in another process). 3000 requests at concurrency 8 and 16 tokens each, the median
@@ -2200,7 +2479,7 @@ contract. Version numbers are indicative.
 | **0.13 Agents on localhost (phase 2)** (shipped in 0.13.0; the data path goes direct to each replica's port, the agent proxy moving to 0.14 (D3); v1 sends whole snapshots, has only `place`/`unload`, and adopts nothing; the scenario vectors cover the coordinator's side and the swap suite, a test module driven by `OMNIA_INFER_AGENT_COMMAND`, the agent's, so no `omnia-infer conformance` command yet; the `buf` CI job lands in its own change) | `omnia-infer agent`; agent protocol v1 over HTTP on loopback; `serve --agents per-gpu`; agent proxy data path; snapshot-on-subscribe resync; fake-engine cluster in CI with kill, pause and partition tests. **The contract work (D10, D16):** `contracts/omnia/agent/v1/agent.proto` with its descriptor set checked in and the wire dataclasses verified against it; Connect-style paths (`/omnia.agent.v1.AgentControl/...`); conformance vectors and goldens; the process contract (`PROCESS.md`: argv, env, exit codes, signals); `OMNIA_INFER_AGENT_COMMAND` to run any agent executable; `--fake-devices`; `omnia-infer fake-engine` as a command | killing an agent moves its models elsewhere within one lease; no request is lost that had not started; the agent suite passes against the Python agent run as an external process (through `OMNIA_INFER_AGENT_COMMAND`) on Linux, macOS and Windows CI; `buf lint` and `buf breaking` pass |
 | **0.14 Remote agents (phase 3)** (shipped in 0.14.0; the agent keeps `--coordinator` rather than `--join`; installs stay the operator's on each node, reported in snapshots; the cluster is homogeneous (one OS and accelerator family, one minor version); `max_gpus` is a cluster-wide cap (D19); no adoption, no mTLS; the fetch, locality, flakiness and engine-suite items move to 0.14.1) | node tokens with rotation; TLS both ways; `[nodes]` and `serve --agents none`; the agent proxy data path with its unsent marker; per-node install state (`installed`) and placement by holdings; host-neutral launch specs (`${OMNIA_HOME}`, `${OMNIA_MODELS}` resolved by the agent); node-qualified device ids; `/admin/nodes` and node metrics; a node agent that never exits when cut off, and sweeps its orphans (Linux) | a two-host cluster serves the catalog; a killed or partitioned node's models move to another node within a lease, with no unstarted request lost; `buf breaking` shows no break from 0.13; the swap suite's node leg passes on Linux, macOS and Windows CI |
 | **0.14.1 Node installs** | `fetch`/`prepare` and their job events as additive v1 fields; staged, single-flight fetch with progress-based stall detection, from a peer cache first; locality-aware placement (a node that already has the weights); flakiness score; the engine conformance suite and gauge vectors | weights are fetched from the origin once per cluster; every shipped engine and stdlib worker passes the engine suite |
-| **0.15 Route-table seam** (shipped in 0.15.0; the coordinator also serves `Watch` on its control listener, for the swap test's reader; `GET /admin/routes` adds one admin path to the OpenAPI document; admission and the send stay in `WorkerPool`, on both sides, until 0.18; the engine gauge vectors from 0.14.1 fold in; `bench --overhead` is `bench --baseline-url` and the `tests/fakes/overhead.py` rig) | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
+| **0.15 Route-table seam** (shipped in 0.15.0; the coordinator also serves `Watch` on its control listener, for the swap test's reader; `GET /admin/routes` adds one admin path to the OpenAPI document; admission and the send stay in `ReplicaPool`, on both sides, until 0.18; the engine gauge vectors from 0.14.1 fold in; `bench --overhead` is `bench --baseline-url` and the `tests/fakes/overhead.py` rig) | `omnia.routing.v1`; the gateway reads routes only through a `RouteTableSource` (in-process implementation); routing profiles and admission limits travel in the table; router request and decision vectors in `contracts/conformance/routing/v1/`; `bench --overhead` against `fake-engine`, with its baseline recorded here | a layer test: the gateway imports nothing from the coordinator; gateway tests run against recorded snapshots; the router vectors replay bit for bit; the desktop's `/metrics` and OpenAPI are unchanged |
 | **0.16 Tenancy** (shipped in 0.16.0; the production quota path is in process and exact, the HTTP lease client a test fake until 0.18; fairness is applied inside each replica's room (D17 kept), not in a shared per-model room; fair share counts requests, not tokens or slot-seconds; `/admin/tenants` adds admin paths to the OpenAPI document; one scope beyond the list, `models.operate`, so `use` keeps exactly its 0.15 meaning; under tenancy a stream holds its slot to its last chunk. Exit criteria: on fake engines (100 ms requests) a quiet tenant's p99 TTFT stays within 3 service times and it is never refused (without tenancy it is refused or waits over 5); on a real engine (one vLLM replica of 4 slots, 1 to 2 s streams) fair rooms cut a quiet tenant's p99 TTFT from 15.5 s to 1.7 s against a noisy one at 64 clients, and from 5.0 s to 0.94 s at 20, never refusing it, but not to twice its solo p99 (142 ms): with no preemption a newcomer waits for a running stream to end; two gateway processes share one quota in the swap test) | finer scopes; per-token rate limits and quotas, owned by the coordinator and handed to gateways as token-bucket leases (built for N gateways from the start); priority classes; fair queuing | one noisy token cannot raise another token's p99 TTFT beyond its SLO in `bench`; the same quota holds when two gateway instances share it in a test |
 | **0.17 Cache-aware** (shipped in 0.17.0, precise routing opt-in: on two replicas under real cache pressure it raised the hit rate by 0.042 and throughput by 5% but cut TTFT p50 only 2%, short of its bar, the engine's `/tokenize` round trip costing most of the saved prefill (section 6.13); three departures: only the CPU tier, through vLLM's own offloading (the disk tier needs LMCache, compiled and not in the engine lock); no tenant salts (vLLM's events cannot be told apart by salt, and question 8 is open); llama.cpp keeps the approximate scorer and session affinity, as it publishes no events; `kv_room` is built and weighs 0 by default) | vLLM KV events → KV block index, relayed by agents as normalised `omnia.kv.v1` events; precise prefix scorer with speculative entries; predicted vs actual cache-hit metrics; KV tier options (CPU, disk) through the engine's connector; render and tokenizer vectors; tokenisation cost in `bench` | prefix-heavy workloads: higher cache hit rate and lower TTFT than 0.12's approximate scorer; the KV-event vectors replay; tokenisation cost measured against its trigger (section 6.13) |
 | **0.18 Gateway workers** (shipped in 0.18.0, with seven departures: built ahead of its trigger, by the maintainer's decision, as a design step; admission central in the supervisor (D29) rather than load counts merged by the coordinator, so decisions are exact; `[gateway] workers` / `serve --workers` rather than `--gateways`; late binding not built (it would break `workers = 1`'s byte identity); workers on the supervisor's host only; the wrong-token lockout per worker; a node-proxied replica routes approximately, as a worker tokenises only on replicas it reaches directly. Measured (section 6.13): N = 4 serves 3.0× one process's peak on the fake-engine rig, imbalance ≤ 1.16, N = 1 unchanged; the supervisor's 0.65–0.79 ms a request and the admit round trip's +1.1 ms TTFT miss their bars and meet Q14's trigger; on two GPUs `workers = 1` matches 0.17.0 and `workers = 4` serves W3 (64 clients) at 1.33× the throughput and 0.30× the TTFT p50) | `serve --workers N`: a supervisor and N gateway processes on one shared socket, the route table by long-poll, admission central (section 6.13) | near-linear scaling to N = 4, p50 unchanged at N = 1, a killed worker loses only its own in-flight requests, and the desktop is unchanged |
@@ -2213,6 +2492,7 @@ contract. Version numbers are indicative.
 | **1.5 Live transcription** (shipped in 1.5.0: `WebSocket /v1/audio/stream`, the `stream` capability with `stream_languages`, `language_unsupported`, the `nemo` engine and Nemotron Speech Streaming on CUDA, D50. Departures: on a Mac the cache-aware decoder lost to decoding the utterance again (Metal's local attention is slow), so `auto` redecodes there; no model streams Vietnamese; the `nemo` engine builds for Linux with CUDA only) | a `Streamer` per utterance in the speech worker (`RedecodeStreamer`, `NemoCacheAwareStreamer`, `ParakeetMlxStreamer`), `StreamSessions` on the worker, `TranscriptStreamSession` and `SocketGuard` on the gateway, a WebSocket tunnel in the Go worker, `scripts/bench/stt_streaming.py` | the first partial within 0.5 s of the first audio and the final within 0.3 s of `finish` on a Mac's runtime, at the whole pass's word error rate |
 | **1.6 Text off a page** (shipped in 1.6.0: `POST /v1/ocr`, the `ocr` kind, the `rapidocr` engine with PP-OCRv6 small and Apple's Vision on macOS, D51. Departures: Vietnamese only on macOS (PP-OCRv6's small recogniser loses its diacritics); no GPU build (a page takes about a second on a CPU); a PDF's own text layer is not read, every page is recognised) | a `Reader` ABC in a new OCR worker (`RapidOcrReader`, `AppleVisionReader`), a `ReadingOrder` (straighten, XY-cut, paragraphs), `scripts/bench/ocr_engines.py`, CI's `OCR worker` legs | a scanned two-column page reads in order, every paragraph found, under 1 % CER and 2 s a page on a CPU |
 | **1.7 Speech or noise** (shipped in 1.7.0: `WebSocket /v1/audio/activity`, the `vad` kind, the `silero` engine with Silero VAD, D52. Departures: measured on a Mac only; the worker's tests ran on the real model on Linux and Windows) | a `VoiceDetector` ABC in a new voice-activity worker (`SileroDetector`), a `WorkerStream` and an `AudioSocket` shared with live transcription | an answer within 50 ms of its sound on a Mac's runtime; no start on kept recordings where nobody spoke that a rule-based gate starts on, and no word lost |
+| **1.8 The tree is the flow** (shipped in 1.8.0: D54, and with it VieNeu-TTS in VietTTS' place, D53; Apple's Vision an engine of its own; `guidance` for pictures; NeMo's missing package) | one folder per box, one folder per engine; the request's `Pipeline`; `extensions/omnia_ext`; the architecture's rules as tests | the same command lines, answers, metrics and contracts as 1.7.2, but for what the CHANGELOG names; no answer slower beyond the noise of its own runs |
 | **1.x Specialise** | P/D disaggregation profile (vLLM connectors, compatibility checks, explicit transfer parameters); speculative decoding presets; multimodal pipelines and encode caching; GIE endpoint-picker adapter (Envoy ext-proc over gRPC: an optional extra, never on the desktop); kernel packs, the declarative kernel registry and the spec-driven kernel test/benchmark harness; a native gateway spike behind `routing.v1` and `gateway.v1`, swapped in as the gateway worker through `OMNIA_INFER_GATEWAY_COMMAND` (`PROCESS.md`), only if the 0.18 numbers call for it (Q14 first) | each lands only with a `bench` result showing its gain on target hardware; a native gateway passes the gateway suite and beats N Python workers on `bench --overhead` |
 
 The desktop path at every milestone: `omnia-infer serve` with no flags, one process, the same
@@ -2600,8 +2880,8 @@ fields ignored, a missing field means the default) already match proto3. *Agains
 dataclasses must mirror the schema by hand (the test catches drift); proto3 JSON constrains the
 messages (no 64-bit integers, which it writes as strings; every default the zero value; unions as
 `oneof`); and JSON costs more bytes and parsing per message than binary, irrelevant at tens of
-agents. *Note (0.15):* `ProtoJson`, the one writer of every such protocol, lives in `core/wire.py`,
-so the pure routing package (L13) writes `routing.v1` with it. *Note (0.18):* `omnia.gateway.v1`
+agents. *Note (0.15):* `ProtoJson`, the one writer of every such protocol, lives in `core/contracts/wire.py`,
+so the pure routing package (L1) writes `routing.v1` with it. *Note (0.18):* `omnia.gateway.v1`
 is the first stream (D30): the same proto3 JSON, framed as Connect envelopes on one loopback TCP
 connection per worker rather than unary HTTP paths, because an admit per request is the one
 message rate here that unary calls would make costly.
@@ -2699,7 +2979,7 @@ find the cap taken by models on others: an idle one gives its place up, a busy o
 
 **D20. The route table (0.15).** The coordinator publishes every model's replicas, routing
 profile and admission limits as one table (`omnia.routing.v1`), and the gateway reads routes
-only through a `RouteTableSource` (L15). In process the rows are built live from the pools at
+only through a `RouteTableSource` (L1). In process the rows are built live from the pools at
 each read, so the table is never stale; out of process it is a state-of-the-world snapshot by
 long-poll (`Watch`), never deltas, versioned within a random epoch per coordinator run, with a
 stated staleness bound (a 0.5 s tick, one heartbeat, a round trip). A reader keeps its last
@@ -2710,7 +2990,7 @@ process (0.18) and be written in another language without parsing `config.toml`;
 snapshot needs no ordering or resync logic; the rows carry only what a choice reads.
 *Against:* the table is rebuilt per request in process (one small allocation per replica,
 measured in section 6.13) and, while gauges move, its version grows about once per heartbeat;
-`WorkerPool` stays on both sides until admission moves (0.18). *0.16:* `AdmissionLimits` gains
+`ReplicaPool` stays on both sides until admission moves (0.18). *0.16:* `AdmissionLimits` gains
 `fair_queuing` (additive), so a gateway in another process learns whether a pool's rooms are
 fair without reading `config.toml`. *0.18:* gateway workers are the table's first readers in
 production (`WatchedRouteTable`); they use it to resolve a model and to reach and tokenise on a
@@ -2833,8 +3113,8 @@ one interface, `Gateway`, with two shapes chosen once by `ServerRunner`: `Single
 (`[gateway] workers = 1`, the default; 0.17's process, its answers byte for byte 0.17's) and
 `MultiProcessGateway` (a supervisor and N `omnia-infer gateway` workers). What a request needs
 (resolving a model, admission, quotas, the route table) reaches the request path as interfaces
-(`RequestResolver`, `Forwarder`, `QuotaSource`, `RouteTableSource`), each with an in-process and
-a remote implementation, so the inference service and the routes are the same code in both
+(`Models`, `Admission`, `QuotaSource`, `RouteTableSource`), each with an in-process and
+a remote implementation, so the pipeline and the routes are the same code in both
 shapes. *For:* the desktop and every single-process deployment are untouched (a recorded
 session replayed as a golden proves it); a worker is a composition, not a subclass, so neither
 shape carries the other's state; a worker in another language replaces exactly one process
@@ -2854,8 +3134,8 @@ it matters). *1.0:* amended by D36: on Windows only the first worker that accept
 (asyncio's proactor), and any worker's exit rebinds it.
 
 **D29. Admission and the choice stay central (0.18).** A worker sends `Admit` before every
-send; the supervisor's `AdmissionBroker` runs the one-process path (`ModelManager.admitted` →
-`WorkerPool.admitted`: resolve, ensure, route, the fair rooms, the saturation detector, the KV
+send; the supervisor's `AdmissionBroker` runs the one-process path (`ModelManager.admit` →
+`ReplicaPool.admit`: resolve, ensure, route, the fair rooms, the saturation detector, the KV
 index) and answers a ticket and the replica's address, or the refusal one process raises; the
 worker sends to the engine itself and releases the ticket with the outcome (D3: the bytes never
 pass through the supervisor). *For:* every decision is the one a single process makes for the
@@ -2868,7 +3148,7 @@ locally from leased slots) are in section 6.13 and Q14.
 
 *0.19:* a worker no longer tokenises: where a row's replicas stream KV events, its `Admit` carries
 the request itself (`prompt`, a `PromptInput`: path and body), and the supervisor keys it with
-the same `WorkerPool.keyed` one process runs, so both shapes share one decision path and a
+the same `ReplicaPool.keyed` one process runs, so both shapes share one decision path and a
 node-proxied replica routes precisely too. A worker that sends `digest.blocks` is still believed.
 
 **D30. `omnia.gateway.v1` is a stream (0.18).** One loopback TCP connection per worker carries
@@ -3005,7 +3285,7 @@ shipped (Q17).
 `ROUTE_STATE_DRAINING` (routing.v1, 3), both additive. An agent with `--drain-seconds` above 0
 (120 by default; `serve`'s own agents 0, so a server's shutdown is unchanged) keeps its session
 when told to stop, says it drains, and refuses places; the coordinator places nothing on its
-devices; each pool retires its replicas there (`WorkerPool.retire`: never chosen, one more started
+devices; each pool retires its replicas there (`ReplicaPool.retire`: never chosen, one more started
 on a free GPU elsewhere, never by unloading anything, each unloaded at load 0), and the agent
 exits once it runs nothing, at its deadline (then unloading what is left), or cut off for a lease.
 A coordinator restarted meanwhile hears `draining` in the registration, so the node stays
@@ -3042,7 +3322,7 @@ for 2.0.
 **D39. One dependency manifest; generated locks and pins; impact-scoped CI (1.1).**
 `deploy/deps/manifest.toml` is the one place a pin lives (section 6.7): `[[tool]]`,
 `[[python]]`, `[[lock]]`, `[[binary]]`, `[[wheel]]`, `[[artifact]]`, `[[source]]` and
-`[[weights]]` rows, read strictly by `core/deps` (an unknown key, a duplicate id, a bad platform
+`[[weights]]` rows, read strictly by `bootstrap/commands/tools/deps` (an unknown key, a duplicate id, a bad platform
 or sha256, or a reference outside `engine:`/`model:`/`module:`/`test:`/`ci:` is an error), each
 saying what uses it. The engine locks are compiled from their rows (`scripts/deps/lock_engines.py`,
 each row's `--exclude-newer`, the manifest's `uv`: all 23 reproduce byte for byte, proven by
@@ -3148,9 +3428,14 @@ vendored tree, a `sitecustomize` or `.pth` hook (invisible in the argv, against 
 process-wide switch (`OMNIA_INFER_KERNELS`, `OMNIA_KERNELS_<OP>`): it would apply one model's
 optimisation to every model the engine serves.
 
+*1.8 (D54):* the wheels are gone, and with them their rows, checksums and reproducible build: the op
+library and the extensions are one package, `extensions/omnia_ext/`, that travels with omnia-infer's own
+worker code; an extension's versions are in its `extension.toml`. The rest stands. The vLLM skeleton,
+which registered nothing, is gone too; its next user starts from the frame.
+
 **D42. vllm-metal is a Mac engine behind the catalog order, placed by measurement (1.1).**
-`vllm_metal` is `VllmEngine` minus what only CUDA has (KV events, a CPU tier of the KV cache,
-offloaded weights, an fp8 cache), pinned by one lock: vLLM's own macOS wheel and vllm-metal's,
+`vllm_metal` starts the server `vllm` does (`VllmServerEngine`), without what only CUDA has (KV
+events, a CPU tier of the KV cache, offloaded weights, an fp8 cache), pinned by one lock: vLLM's own macOS wheel and vllm-metal's,
 by URL and hash at the tag vllm-metal pairs them at, with mlx-lm 0.32.2 from PyPI overriding the
 git commit vllm-metal names (no hash pins a VCS install; the 12 commits between touch no Qwen3
 code) and without its torch nightlies (they leave their index; the text path runs on MLX). Its
@@ -3164,7 +3449,7 @@ back, plus 2%; 1.1.0 passed exactly `kv_bytes_per_token x --max-model-len`, and 
 32768-token window by one block. The memory placement asks for is the catalog's `fit` less its
 own cache plus that one, so placement and the launch agree; where that is beyond the machine's
 budget (half of a Mac's memory), the engine serves the longest window that fits
-(`Engine.fitted`) and `context_tokens` reports it, rather than start a server that cannot. Its
+(`TextEngine.fitted`) and `context_tokens` reports it, rather than start a server that cannot. Its
 start probe is off (it refused one start in three when other programs paged memory meanwhile). It
 batches continuously up to 16 requests unless `parallel` says otherwise. The rule, applied to
 §6.5's table: the one-stream winner is the first Mac GPU variant (Omnia's desktop serves one
@@ -3185,7 +3470,7 @@ vllm-metal's median, and a `[context]` table would stop it starting); building v
 in CI (vLLM publishes the macOS wheel); a submodule or a vendored tree.
 
 **Since 1.1.3.** A `[context]` key the selected engine does not use no longer stops `serve`:
-`Engine.unused_context` names such keys (every key for an engine with no context settings, MLX
+`TextEngine.unused_context` names such keys (every key for an engine with no context settings, MLX
 among them; a quantised `kv_cache_type` for vllm-metal, whose cache is always f16), `with_context`
 drops them before laying the rest over, and `InstalledModels.check_context` logs one warning per
 installed model and engine at start, naming the model, the engine and the keys; `GET
@@ -3215,8 +3500,8 @@ runs every KV test on both implementations on three OSes, among them differentia
 10,000 random token arrays, 5,000 random sequences of index operations and 2,000 random runs of
 engine events. The `[kv]` extra names `omnia-infer-kv==0.1.*`, which `kv-keys-v0.1.0`
 published (`release.yml` on its own tag, trusted publishing); the manifest pins each platform's file as a
-`[[wheel]]` of ours with `install_into = ["extra:kv"]`, which `deps check` holds to the extra's spec and
-`scripts/build/wheels.py` leaves to that tag; a desktop never installs it (D31). Built ahead of §6.13's trigger, by the
+`[[wheel]]` of ours with `install_into = ["extra:kv"]`, which `deps check` holds to the extra's spec;
+a desktop never installs it (D31). Built ahead of §6.13's trigger, by the
 maintainer's decision. *For:* a route's KV work at 0.15× and the agent's ingest at 4× 0.17's,
 the supervisor 16% cheaper a request with every prompt keyed, the Python oracle kept and every
 decision identical. *Against:* a compiled wheel in an optional extra, three platforms built in
@@ -3258,7 +3543,7 @@ re-encoded routes natively (their bodies are FastAPI's serialisation of Python d
 copy would drift).
 
 **D45. Speech backends behind one ABC, one per engine, each reading its own
-`additional_config` table (1.2).** The speech worker (`python -m omnia_infer.workers.stt`) runs
+`additional_config` table (1.2).** The speech worker (`python -m omnia_infer.engines.stt.worker`) runs
 one model behind one `Recogniser` (`workers/stt/recognisers/`): an ABC with `from_args`, `load`,
 `describe`, `decode` (PyAV to 16 kHz mono by default) and `recognise`, returning a
 `Recognition`. Each backend is one subclass registered under its engine's registry name, which
@@ -3273,8 +3558,15 @@ a new runtime is one recogniser and one engine, with no switch to edit; model-sp
 stay out of the engines' `Options` (which keep only where the weights are). *Against:* the
 recogniser packages cannot carry their key's name when they import the package of that name
 (N3): `whisper_ct2/` is `faster_whisper`, `whisper_mlx/` is `mlx_whisper`. *Rejected:* a
-worker package per runtime (five copies of the HTTP front and the reply), and engine-specific
+worker package per runtime (five copies of the HTTP side and the reply), and engine-specific
 flags for every model option (the command line would grow with each model).
+
+*1.8 (D54):* the registry of recognisers is gone, and `--engine` and the packages with another name than
+their engine's with it: an engine names its worker's class, and `python -m omnia_infer.engines.worker
+<module>:<Class> --settings '{...}'` runs it. What a person may configure is the engine's `options.py`,
+one dataclass; a model's own table in the catalog (`stt.<engine>`) is laid over it by the server, and the
+worker reads one settled whole. What the recognisers of one family do alike is in the class they extend
+(`WhisperRecogniser`, `PieceRecogniser`; section 6.5 draws them).
 
 **D46. Phonemes in the transcription API, the reference G2P in the worker (1.2).** A phoneme
 recogniser (capability `phonemes`: wav2vec2 on onnxruntime) answers `/v1/audio/transcriptions`
@@ -3297,6 +3589,9 @@ G2P beside the model that needs it. *Against:* espeak-ng is GPL-3.0-or-later; it
 of it and imports no GPL Python code (the CMU dictionary is the way out). *Rejected:* G2P in the
 client (a second alphabet, and worse on words outside a dictionary), `phonemizer` (GPL Python),
 `gruut` (a compiled dependency), `g2p_en` (nltk, ARPAbet only).
+
+*1.8 (D54):* the phonemizers lie with the one engine that needs them,
+`engines/stt/backends/wav2vec2_onnx/worker/phonemes/`.
 
 **D47. On Apple silicon, GPU placement sees the machine's real memory use (1.2).** A Mac's one
 device used to report all of its unified memory as free, and CPU-mode replicas are never counted
@@ -3330,7 +3625,7 @@ client's `prompt` ("bounce, pounds, pounce, pounced."): a table built once by
 `scripts/build/sound_alikes.py` from CMUdict (BSD-2-Clause) with a feature-weighted phoneme edit
 distance (voicing 0.3, a nasal's place 0.4, an insertion 0.5 to 1.0, kept within 1.2), ranked by
 closeness tier and then by wordfreq's frequency, shipped as package data under CC BY-SA 4.0
-(wordfreq's data licence; `server/services/data/NOTICE.md`) and answered by the gateway with no
+(wordfreq's data licence; the table's `data/NOTICE.md`) and answered by the gateway with no
 model. Both are additive (D38). *For:* the score uses the model the client already runs, needs no
 new weights, and leaves the heard transcript untouched; the table is 0.8 MB, read on first use.
 *Against:* a score compares only what the client proposes, and the transcript's style (capitals,
@@ -3369,7 +3664,7 @@ spoken question should show its words while it is spoken, then be corrected once
 `WebSocket /v1/audio/stream` takes a `start` frame, PCM in binary frames and `finish`, and answers
 `ready`, `partial` events (the whole text so far, tentative), one `endpoint` and one `final`. The
 gateway does not decode: a `TranscriptStreamSession` forwards the audio to the model's worker as
-`POST /v1/audio/stream` calls through the `InferenceService` (each call loaded on demand,
+`POST /v1/audio/stream` calls through the `Pipeline` (each call loaded on demand,
 admitted, counted and placed like any request; the worker takes one at a time), one feed per 320
 ms of audio, or everything that waited when the worker is behind, so a slow model costs partials,
 never audio. On the worker, `StreamSessions` holds each open utterance's audio and its `Streamer`,
@@ -3399,7 +3694,8 @@ cost grows with the utterance (fine for a question, not for dictation of minutes
 session's calls need no more); a streaming model that only streams (the final pass would need a
 second model loaded); whisper-large-v3 as the default final pass (worse and ten times slower).
 
-**D51. Text off a page: a new kind, one engine, a native reader where it is faster (1.6).**
+**D51. Text off a page: a new kind, the system's own reader where it is faster (1.6; two engines
+since 1.8).**
 Omnia wants the words of a scanned book page (or a phone's photo of one, or a PDF's page) as text
 it can make cards of, in reading order, with where each word stands. So `ocr` is a model kind of
 its own, `POST /v1/ocr` its route: a multipart form like a transcription's (a page is a file, not
@@ -3410,23 +3706,25 @@ ocr_engines.py`): PP-OCRv6 small (RapidOCR on ONNX Runtime) was the most accurat
 (0.11 % CER, every paragraph, 1.2 s a page on an M4's CPU); Apple's Vision nearly as accurate at a
 quarter of the time (0.35 %, 0.31 s) and the only one that kept Vietnamese diacritics; Tesseract
 collapsed on bad scans (53 to 93 %) and needs a system install on every OS; docTR was slower and
-less accurate (0.95 %, 4.2 s). So one engine, `rapidocr`, with one lock per OS, whose worker holds
-a `Reader` ABC with two readers: the model one everywhere and Apple's Vision on macOS, picked by
-`OMNIA_INFER_OCR_READER` (`auto`: native where it loads; a native one that cannot load says so and
-reads with the model), the D43/D44 pattern. Reading order is the worker's own, the same for both
-readers: the median slope of the long lines undoes a scan's tilt (1.6 degrees closes a column
+less accurate (0.95 %, 4.2 s). So two engines side by side, `apple_vision` on a Mac and `rapidocr`
+everywhere, each with its own locks and its own `PageReader`, and the one model names them in that
+order: a machine runs the first that its platform has, so a Mac fetches no weights. Each is tried
+once it is installed; where Vision cannot be reached, the log says so and `rapidocr` is prepared
+instead. `OMNIA_INFER_OCR_READER=model` leaves Vision out. (1.6 to 1.7.2 had one engine whose worker
+chose between two readers; a Mac that prepared it keeps its environment, which is `apple_vision`'s
+from the first start of 1.8 on.) Reading order is the kind's own, the same for both: the median
+slope of the long lines undoes a scan's tilt (1.6 degrees closes a column
 gutter over a page), then a recursive XY-cut prefers a column gutter, then the widest horizontal
 gap wider than the page's usual line gap (a heading, a section, a page number), and in each leaf
 pieces of a row are joined and a paragraph starts at a wider gap or an indented first line. The
 page is decoded in the worker (Pillow, EXIF orientation applied; pypdfium2 renders a PDF's page
 at the request's dpi), at most 50 million pixels. *For:* one route, one catalog row, one place a
 model runs; the fastest reader on each machine, switchable; a reading order that does not depend
-on which reader ran. *Against:* the Mac fetches PP-OCRv6's 31 MB it normally does not read with
-(its fallback); a Vision reply's confidences are coarse (Vision rounds them); no PDF text layer is
-used, so a born-digital PDF is recognised too (exact, but slower than extracting it). *Rejected:*
-Tesseract (system dependency, bad scans); a JSON body with base64 (a third larger, and unlike the
-transcription route it sits beside); a separate engine per reader (two catalog variants of one
-model on one machine, and a second lock for what is one worker's choice).
+on which reader ran. *Against:* a Mac told to read with the model prepares and fetches it first; a
+Vision reply's confidences are coarse (Vision rounds them); no PDF text layer is used, so a
+born-digital PDF is recognised too (exact, but slower than extracting it). *Rejected:* Tesseract
+(system dependency, bad scans); a JSON body with base64 (a third larger, and unlike the
+transcription route it sits beside).
 
 **D52. Speech or noise, followed live: a small model beside the recognisers (1.7).** A hands-free
 answer starts when a sound looks like a voice, and by level and spectrum alone a breath, a rub of
@@ -3442,10 +3740,10 @@ to its worker share (`streams/transcript`, `streams/activity`), and the client's
 the base of both. A feed goes out the moment the audio that waits completes a window (the worker
 says how much its resampler holds back), with whatever else arrived meanwhile, so an answer
 follows its sound by about 11 ms on an M4 (p95 16) and a slow worker never falls further behind.
-The worker holds a `VoiceDetector` ABC and a registry (`OMNIA_INFER_VAD_DETECTOR`), one detector
-so far: Silero VAD v6.3 (MIT, 2.2 MB, its own ONNX file pinned at the release's commit), a tenth of
-a millisecond a window on one thread, each listen with its own recurrent state; its engine runs
-from `sentence_onnx`'s locks, which already hold ONNX Runtime and numpy for every platform. A
+A detector is an engine (`VoiceDetector` is what its worker extends), one so far: Silero VAD v6.3
+(MIT, 2.2 MB, its own ONNX file pinned at the release's commit), a tenth of a millisecond a window
+on one thread, each listen with its own recurrent state. (Until 1.8 the choice was a registry inside
+one worker, `OMNIA_INFER_VAD_DETECTOR`, and Silero ran from `sentence_onnx`'s locks.) A
 windowed-sinc `Resampler` in numpy brings the microphone's 44.1 or 48 kHz to 16 kHz without folding
 hiss onto the voice. *For:* one small model on any CPU; the same path for placement, idle unload,
 tokens and tenancy; a native detector is one subclass. *Against:* about 30 worker calls a second
@@ -3453,6 +3751,60 @@ while someone records, each a request against a tenant's limits; the first liste
 unload waits about two seconds for the process. *Rejected:* a probability per HTTP request (a
 connection a window, and no state between them); running the model in the gateway (it holds no
 engine's packages); a turn detector on the server (every client's rules differ, and Omnia's exist).
+
+**D53. Vietnamese speech: VieNeu-TTS from its engine up, with its preset voices only (1.8).**
+VietTTS could no longer be installed (a release it pins no longer builds), and Piper has one
+Vietnamese voice, a plain one. VieNeu-TTS v3 Turbo speaks at 48 kHz on ONNX Runtime, in 25 voices
+from three regions. Its code, its weights, its codec and its preset voices are under Apache-2.0,
+and its card says that the people behind the voices agreed. In a listening test on 40 dictionary
+meanings, heard by Whisper large-v3, nine of its voices were understood better than the online
+voices they were compared with (likeness 0.89 to 0.94, against 0.69). The package's entry fetches
+its model and takes a voice from any recording, so the worker starts one layer lower: the engine on
+the pinned folder, the package's own rules for cutting a text and saying it, and one of the
+presets. The locks leave out what that layer never imports (gradio, librosa, the hub's client), so
+an environment is 100 MB to fetch and holds no PyTorch, and nothing in it can reach the hub. A
+voice is named as it is written or in ASCII, in any case. The model has one pace: another one is
+`atempo`, in the PyAV that also writes the compressed formats. *For:* one folder and one catalog
+entry; a short text in under half a second on an M4. *Against:* the layer used is private to the
+package, so a new version is to be read, not only pinned; 1.5 GB of memory while it runs; on a
+machine whose processors are all busy it is slower than speech. *Rejected:* the int8 graphs (they
+need VNNI, and were understood less well); the PyTorch build for a graphics card (gigabytes, for
+texts that take a second); a voice taken from a recording, which is a person's to give; keeping
+`viet-tts` as another name for it (its two voices are other people's).
+
+**D54. The tree is the flow (1.8).** The flow this document draws could not be found in the code. "The
+gateway" lay in eight places of four packages; an engine lay in one tree and its worker in another, so
+each was written in two places; a size rule of six folders per folder had filed text recognition under
+`image/` and voice activity under `stt/`. Since 1.8 each box of the flow is one folder at the top, with its
+parts inside, and every name says the same in this document, the code, the tests and the log. Four things
+hold it:
+
+- **One engine, one folder.** `engines/<kind>/backends/<engine>/` has everything about it: what it offers,
+  what a person may configure, its locks, how it is installed and started, and in `worker/` what runs in
+  its own environment. It is found by its place; no list and no shared file names it. What several engines
+  share is in the class they extend.
+- **Two environments in one folder, honestly.** A `worker/` folder is an island: it imports itself, the
+  kind's and `engines/worker/`, its options, the client, two files of `core/` that need no package, and the
+  packages its lock pins, nothing else. The worker side of every engine is copied once per version and each
+  environment is pointed at the copy, as before; what the copy holds is one rule (`WorkerPackage.files`),
+  and a test imports every copied file in an interpreter without packages.
+- **One way for a request.** The gateway's `Pipeline` takes it through steps, one class each: which model
+  (`Resolve`), whether its tenant may (`Quota`), what the reply used (`Account`), a place and the send
+  (`Dispatch`). A place is asked for through one interface, `Admission`, that the coordinator answers in the
+  same process and the line answers in a gateway worker; it is held as a `Grant` and settled with what
+  became of the request. One class sends to engines, one loop sends again what never arrived.
+- **Few rules, each a test.** Imports go down; the first two levels are named; what comes in variants has a
+  `base.py` and a folder for each; at most five modules beside each other, seven folders deep.
+
+It takes back parts of earlier decisions: the wheels of our extensions (D41), the registry of recognisers
+(D45), the one worker address per kind (D51, D52). *For:* a newcomer finds
+the box the picture names; a new engine is one folder and a new model one entry, with no `if` elsewhere; a
+new step or a new way to choose a replica has its place. *Against:* every internal path moved at once, so a
+branch from before 1.8 does not merge; internal Python was never promised (D38), and no old path is kept.
+*Rejected:* the layers of before, repaired (fewer files move, and the flow stays spread over `server/` and
+`inference/`); folders by kind of model at the top (the gateway and the coordinator would be written once
+per kind); an abstract class where nothing varies, such as above the steps, the admin pages or the parts
+of the home.
 
 ---
 

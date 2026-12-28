@@ -21,20 +21,20 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.process.loopback_port import LoopbackPort
-from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.devices import DevicesInUse
-from omnia_infer.inference.agents import LoadOrder, ReplicaStartFailed
-from omnia_infer.inference.agents.coordinator import AgentSpec
-from omnia_infer.inference.agents.protocol import (
+from omnia_infer.bootstrap.commands.node.agent.command import AgentCommand
+from omnia_infer.coordinator.agents import AgentSpec
+from omnia_infer.core.contracts.admission.refusals import DevicesInUse, InsufficientMemory
+from omnia_infer.core.contracts.agent.messages import LoadOrder
+from omnia_infer.core.contracts.agent.node import ReplicaStartFailed
+from omnia_infer.core.contracts.agent.protocol import (
     AGENT_WIRE,
     SECRET_ENV,
     AgentPaths,
     PlaceCommand,
 )
-from omnia_infer.inference.engines import WorkerLaunch
-from omnia_infer.inference.engines.launch import InsufficientMemory
-from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
+from omnia_infer.core.process.base import ProcessTree
+from omnia_infer.core.process.loopback_port import LoopbackPort
 from tests.fakes.coordinator import FakeCoordinator
 from tests.helpers import free_port, gpu, until
 

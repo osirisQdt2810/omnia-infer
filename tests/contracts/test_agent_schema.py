@@ -8,7 +8,7 @@ import dataclasses
 
 import pytest
 
-from omnia_infer.inference.agents.protocol import AGENT_WIRE
+from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE
 from tests.contracts.descriptor import DescriptorCheck
 
 CHECK = DescriptorCheck(AGENT_WIRE, "contracts/omnia/agent/v1/agent.descriptor.json",

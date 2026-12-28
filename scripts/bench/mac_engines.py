@@ -40,12 +40,10 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from omnia_infer.inference.bench import (  # noqa: E402
-    BenchPlan,
-    BenchRunner,
-    BenchSummary,
-    HttpChatEndpoint,
-)
+from omnia_infer.bootstrap.commands.tools.bench.load.endpoint import HttpChatEndpoint  # noqa: E402
+from omnia_infer.bootstrap.commands.tools.bench.load.runner import BenchRunner  # noqa: E402
+from omnia_infer.bootstrap.commands.tools.bench.plan import BenchPlan  # noqa: E402
+from omnia_infer.bootstrap.commands.tools.bench.results.summary import BenchSummary  # noqa: E402
 from scripts.bench.memory import MemorySampler  # noqa: E402
 
 MODEL = "qwen3-4b-instruct-2507-q4_k_m"
@@ -395,10 +393,10 @@ class Roofline:
     @staticmethod
     def ideal(model: str, engines: Sequence[str]) -> dict[str, float]:
         from omnia_infer.client.schemas.values import Mode
-        from omnia_infer.devices.machine import Environment
-        from omnia_infer.devices.machine_probe import MachineProbe
-        from omnia_infer.inference.catalog import ModelCatalog
-        from omnia_infer.inference.catalog.offer.speed import SpeedEstimator
+        from omnia_infer.core.devices.compatibility.environment import Environment
+        from omnia_infer.core.devices.machine_probe import MachineProbe
+        from omnia_infer.library.catalog import ModelCatalog
+        from omnia_infer.library.catalog.offer.speed.estimator import SpeedEstimator
 
         env = Environment.from_report(MachineProbe().report())
         spec = ModelCatalog().get(model)

@@ -5,7 +5,8 @@
 > §8 and §9 D10, D16), the one place decisions live; this document keeps the evidence and the
 > design input for 0.13 and later (§C). "(?)" marks what could not be confirmed. Source tags
 > such as `[V4]` resolve in **Sources** at the end. Paths like `inference/agents/messages.py` are
-> omnia-infer's, relative to `src/omnia_infer/`.
+> omnia-infer's, relative to `src/omnia_infer/`, as they were up to 1.7: 1.8 gave the code another
+> tree (`docs/architecture.md`, "The flow" and D54).
 
 **Contents**
 

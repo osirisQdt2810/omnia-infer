@@ -5,7 +5,7 @@ runs real processes in a real job on a Windows machine.
 
 0.5's ``TestTheEngineStopsIt`` (``ProcessEngine`` on Windows: CTRL_BREAK, the grace period, then
 the job is ended) is re-tested against
-:class:`~omnia_infer.inference.serving.replicas.worker.Worker` in PR A step 4, which ports this
+:class:`~omnia_infer.coordinator.replicas.replica.Worker` in PR A step 4, which ports this
 same stop/grace/kill sequence.
 """
 
@@ -19,7 +19,7 @@ import time
 import pytest
 
 from omnia_infer.core.process import WindowsJob
-from omnia_infer.core.process.windows_job import job_object as windows_module
+from omnia_infer.core.process.windows_job import tree as windows_module
 from tests.helpers import windows_only
 
 

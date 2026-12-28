@@ -10,15 +10,14 @@ import contextlib
 import itertools
 from typing import Optional, Sequence
 
-from omnia_infer.devices import Device
-from omnia_infer.inference.agents.coordinator import AgentDirectory
-from omnia_infer.inference.agents.messages import (
+from omnia_infer.coordinator.agents import AgentDirectory
+from omnia_infer.core.contracts.agent.messages import (
     DeviceReport,
     ReplicaReport,
     ReplicaState,
     SliceReport,
 )
-from omnia_infer.inference.agents.protocol import (
+from omnia_infer.core.contracts.agent.protocol import (
     AgentEvent,
     CommandPoll,
     EventKind,
@@ -27,6 +26,7 @@ from omnia_infer.inference.agents.protocol import (
     Report,
     Snapshot,
 )
+from omnia_infer.core.devices import Device
 
 
 class EchoAgent:

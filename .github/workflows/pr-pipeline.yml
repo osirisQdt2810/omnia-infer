@@ -111,7 +111,7 @@ jobs:
     # A failed plan still runs the legs, then over the full suite.
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -156,13 +156,13 @@ jobs:
         run: ruff check .
       - name: Run test suite
         # The plan's paths for a manifest-only change; empty (the full suite) otherwise.
-        run: python -m pytest -q ${{ needs.plan.outputs.pytest-args }}
+        run: python -m pytest -q --durations=15 ${{ needs.plan.outputs.pytest-args }}
 
   native:
     name: Native (${{ matrix.os }})
     needs: plan
     # Every native module on this OS, one job (docs/architecture.md D39): the Rust crates, the Go
-    # programs and the extensions (extensions/kernels/ among them) each declare their toolchain,
+    # programs and the extensions (extensions/ci.toml) each declare their toolchain,
     # OSes, paths and commands in a ci.toml beside their sources (scripts/ci/native finds them;
     # a new module is a descriptor, no edit here). Only the modules the Test plan marks as affected run, each
     # in its own log group with a row in the run's summary; one failing module fails the job
@@ -223,13 +223,13 @@ jobs:
         run: python -m scripts.ci.native run --os ${{ matrix.os }} --modules "$MODULES"
 
   ocr:
-    name: OCR worker (${{ matrix.os }})
-    # The text-recognition worker on its real readers (1.6, D51): the rapidocr engine's own lock
-    # in a venv of its own, the model's pinned files fetched by the gateway's own `models fetch`,
-    # then tests/workers/ocr with them (its live test reads made pages as PNG and PDF: PP-OCRv6
-    # on every OS, Apple's Vision on macOS too). The suite's other legs run the same tests over
-    # fake readers. Only a change that can reach the worker, its lock, its weights or this file
-    # runs the legs; any other PR passes them at once.
+    name: OCR worker (${{ matrix.engine }}, ${{ matrix.os }})
+    # Each text-recognition engine for real (1.6, D51): its own lock in a venv of its own, the
+    # model's pinned files fetched by the gateway's own `models fetch` (none for Apple's Vision),
+    # then its own tests and the kind's (the live ones read made pages as PNG and PDF): PP-OCRv6
+    # on every OS, Apple's Vision on macOS too. The suite's other legs run the same tests over
+    # fakes. Only a change that can reach the worker, its lock, its weights or this file runs the
+    # legs; any other PR passes them at once.
     needs: plan
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}-latest
@@ -240,9 +240,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu, lock: linux-x86_64-cpu, python: .ocr-env/bin/python }
-          - { os: macos, lock: macos-arm64-cpu, python: .ocr-env/bin/python }
-          - { os: windows, lock: windows-x86_64-cpu, python: .ocr-env/Scripts/python.exe }
+          - { os: ubuntu, engine: rapidocr, reader: auto, lock: linux-x86_64-cpu, python: .ocr-env/bin/python }
+          - { os: macos, engine: rapidocr, reader: model, lock: macos-arm64-cpu, python: .ocr-env/bin/python }
+          - { os: macos, engine: apple_vision, reader: auto, lock: macos-arm64-cpu, python: .ocr-env/bin/python }
+          - { os: windows, engine: rapidocr, reader: auto, lock: windows-x86_64-cpu, python: .ocr-env/Scripts/python.exe }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -254,8 +255,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
-          if [ "$changed" = "unknown" ] || printf '%s\n' "$changed" | grep -Eq \
-              '^(src/omnia_infer/workers/(ocr/|server\.py)|src/omnia_infer/inference/engines/(locks/rapidocr/|image/rapidocr\.py)|src/omnia_infer/inference/catalog/entries/|scripts/bench/ocr_engines\.py|tests/workers/ocr/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
+          if [ "$changed" = "unknown" ] || grep -Eq \
+              '^(src/omnia_infer/engines/(ocr/|worker/|base\.py)|src/omnia_infer/core/(file_names\.py|multipart_form\.py)|src/omnia_infer/library/catalog/entries/|scripts/bench/ocr_engines\.py|tests/engines/ocr/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the OCR worker."
@@ -267,6 +268,8 @@ jobs:
       - name: The model's pinned files
         if: steps.affected.outputs.run == 'true'
         shell: bash
+        env:
+          OMNIA_INFER_OCR_READER: ${{ matrix.reader }}
         run: |
           pip install -e .
           omnia-infer init --home ocr-home
@@ -278,23 +281,24 @@ jobs:
         run: |
           python -m venv .ocr-env
           ${{ matrix.python }} -m pip install --require-hashes --no-deps \
-            -r src/omnia_infer/inference/engines/locks/rapidocr/${{ matrix.lock }}.txt
-          ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout
+            -r src/omnia_infer/engines/ocr/backends/${{ matrix.engine }}/locks/${{ matrix.lock }}.txt
+          # numpy: the test's pages are drawn with it; Apple's Vision needs none itself
+          ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout numpy
       - name: Read pages
         if: steps.affected.outputs.run == 'true'
         shell: bash
         env:
           PYTHONPATH: src
           OMNIA_INFER_OCR_MODEL_DIR: ocr-home/models/ocr/pp-ocrv6-small
-        run: ${{ matrix.python }} -m pytest -q -rs tests/workers/ocr tests/scripts/bench/test_ocr_engines.py
+        run: ${{ matrix.python }} -m pytest -q -rs tests/engines/ocr/backends/${{ matrix.engine }} tests/engines/ocr/worker tests/engines/ocr/test_base.py tests/scripts/bench/test_ocr_engines.py
 
   vad:
     name: Voice-activity worker (${{ matrix.os }})
-    # The voice-activity worker on its real model (1.7, D52): the locks its engine runs from
-    # (sentence_onnx's) in a venv of its own, the pinned file fetched by the gateway's own `models
-    # fetch`, then tests/workers/vad with it. The suite's other legs run the same tests over a
-    # fake detector. Only a change that can reach the worker, its locks, its weights or this file
-    # runs the legs; any other PR passes them at once.
+    # The voice-activity worker on its real model (1.7, D52): its engine's own locks in a venv of
+    # its own, the pinned file fetched by the gateway's own `models fetch`, then tests/engines/vad
+    # with it. The suite's other legs run the same tests over a fake detector. Only a change that
+    # can reach the worker, its locks, its weights or this file runs the legs; any other PR passes
+    # them at once.
     needs: plan
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}-latest
@@ -319,8 +323,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
-          if [ "$changed" = "unknown" ] || printf '%s\n' "$changed" | grep -Eq \
-              '^(src/omnia_infer/workers/(vad/|server\.py)|src/omnia_infer/inference/engines/(locks/sentence_onnx/|stt/silero\.py)|src/omnia_infer/inference/catalog/entries/|tests/workers/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)'; then
+          if [ "$changed" = "unknown" ] || grep -Eq \
+              '^(src/omnia_infer/engines/(vad/|worker/|base\.py)|src/omnia_infer/core/(file_names\.py|multipart_form\.py)|src/omnia_infer/library/catalog/entries/|tests/engines/vad/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing here reaches the voice-activity worker."
@@ -343,7 +347,7 @@ jobs:
         run: |
           python -m venv .vad-env
           ${{ matrix.python }} -m pip install --require-hashes --no-deps \
-            -r src/omnia_infer/inference/engines/locks/sentence_onnx/${{ matrix.lock }}.txt
+            -r src/omnia_infer/engines/vad/backends/silero/locks/${{ matrix.lock }}.txt
           ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout
       - name: Listen
         if: steps.affected.outputs.run == 'true'
@@ -351,7 +355,71 @@ jobs:
         env:
           PYTHONPATH: src
           OMNIA_INFER_VAD_MODEL_DIR: vad-home/models/vad/silero-vad
-        run: ${{ matrix.python }} -m pytest -q -rs tests/workers/vad
+        run: ${{ matrix.python }} -m pytest -q -rs tests/engines/vad
+
+  tts:
+    name: Vietnamese speech (${{ matrix.os }})
+    # VieNeu-TTS on its real model: its engine's own locks in a venv of its own, the pinned files
+    # (520 MB) fetched by the gateway's own `models fetch`, then its tests with them; the log says
+    # how long a text took. The suite's other legs run them over a stand-in for the package. Only a
+    # change that can reach the worker, its locks, its weights or this file runs the legs.
+    needs: plan
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu, lock: linux-x86_64-cpu, python: .tts-env/bin/python }
+          - { os: macos, lock: macos-arm64-cpu, python: .tts-env/bin/python }
+          - { os: windows, lock: windows-x86_64-cpu, python: .tts-env/Scripts/python.exe }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Affected
+        id: affected
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE"...HEAD || echo "unknown")
+          if [ "$changed" = "unknown" ] || grep -Eq \
+              '^(src/omnia_infer/engines/(tts/|worker/|base\.py)|src/omnia_infer/core/(file_names\.py|multipart_form\.py)|src/omnia_infer/library/catalog/entries/|tests/engines/tts/|deploy/deps/manifest\.toml|\.github/workflows/pr-pipeline\.yml)' <<< "$changed"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing here reaches VieNeu-TTS."
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.affected.outputs.run == 'true'
+        with:
+          python-version: "3.13"
+      - name: The model's pinned files
+        if: steps.affected.outputs.run == 'true'
+        shell: bash
+        run: |
+          pip install -e .
+          omnia-infer init --home tts-home
+          omnia-infer models prepare vieneu-tts-v3-turbo --mode cpu --home tts-home
+          omnia-infer models fetch vieneu-tts-v3-turbo --mode cpu --home tts-home
+      - name: The engine's env
+        if: steps.affected.outputs.run == 'true'
+        shell: bash
+        run: |
+          python -m venv .tts-env
+          ${{ matrix.python }} -m pip install --require-hashes --no-deps \
+            -r src/omnia_infer/engines/tts/backends/vieneu/locks/${{ matrix.lock }}.txt
+          ${{ matrix.python }} -m pip install pytest pytest-asyncio pytest-timeout
+      - name: Speak
+        if: steps.affected.outputs.run == 'true'
+        shell: bash
+        env:
+          PYTHONPATH: src
+          OMNIA_INFER_TTS_MODEL_DIR: tts-home/models/tts/vieneu-tts-v3-turbo
+        run: ${{ matrix.python }} -m pytest -q -rs -s tests/engines/tts/backends/vieneu
 
   contracts:
     name: Contracts
@@ -482,17 +550,18 @@ jobs:
         ### Test Output / Feature Demonstration
         ## omnia-infer checklist
       tools-ref: 8f583e3572e5647d123d8fb7a5d467ef621e1509
-      shards: '{"inference-engines":["src/omnia_infer/inference/engines/","tests/inference/engines/"],"inference":["src/omnia_infer/inference/","tests/inference/"],"server-api":["src/omnia_infer/server/api/","tests/server/api/"],"server":["src/omnia_infer/server/","tests/server/"],"workers-client":["src/omnia_infer/workers/","src/omnia_infer/client/","tests/workers/","tests/client/"],"core-devices":["src/omnia_infer/core/","src/omnia_infer/devices/","src/omnia_infer/","tests/core/","tests/devices/"]}'
+      shards: '{"gateway-router":["src/omnia_infer/gateway/","src/omnia_infer/router/","tests/gateway/","tests/router/"],"coordinator-agent":["src/omnia_infer/coordinator/","src/omnia_infer/agent/","tests/coordinator/","tests/agent/"],"engines-library":["src/omnia_infer/engines/","src/omnia_infer/library/","tests/engines/","tests/library/"],"core-bootstrap":["src/omnia_infer/core/","src/omnia_infer/bootstrap/","src/omnia_infer/client/","src/omnia_infer/","tests/core/","tests/bootstrap/","tests/client/"]}'
       house-rules: |
         A self-hosted model gateway for the Omnia Anki add-on, in a PUBLIC repository:
-        - Layering: registry.py and config/ sit at the bottom. devices/ and engines/ hold
-          the abstractions, their registries, and the engines that run on several platforms.
-          platforms/<platform>/ holds each platform's probe and any engine that runs only
-          there, and imports only from devices/, engines/ and config/. server/ and cli/ reach
-          engines and probes through the registries, never by importing a concrete class.
-        - A new engine or probe registers with its decorator, is imported by its package's
-          __init__, declares the `backends` it runs on, and gets tests in the mirrored
-          tests/ package.
+        - Layering: imports go down only: bootstrap, then gateway, coordinator and agent, then
+          router and library, then engines, core, client. Gateway, coordinator and agent never
+          import each other; they meet in core/contracts/. An engine's worker/ folder runs in
+          that engine's own environment: it imports worker code, its options.py and the client,
+          nothing else. tests/architecture holds all of it; a new exception there needs a reason.
+        - What comes in variants has one abstract class, in base.py, and a folder per variant:
+          an engine is engines/<kind>/backends/<engine>/, a probe core/devices/probes/<name>/, a
+          scorer router/scorers/<name>/. It is found by its folder, so a new one edits no list,
+          and gets its tests in the mirrored tests/ package.
         - Security: every route except /health requires a token; tokens are stored hashed;
           the lockout is keyed on the LAST X-Forwarded-For hop across all such headers; an
           unauthorised request must never start a model.
@@ -528,7 +597,7 @@ jobs:
 
   merge:
     name: Auto-merge
-    needs: [test, deps, native, ocr, vad, contracts, review]
+    needs: [test, deps, native, ocr, vad, tts, contracts, review]
     # Explicit results, not the implicit success(): a skipped job inside the review (the Claude
     # review when the chain does not name it) must not skip this one.
     if: >-
@@ -538,6 +607,7 @@ jobs:
           && needs.native.result == 'success'
           && needs.ocr.result == 'success'
           && needs.vad.result == 'success'
+          && needs.tts.result == 'success'
           && needs.contracts.result == 'success'
           && needs.review.outputs.verdict == 'APPROVE'
           && github.event.pull_request.draft == false }}
@@ -561,7 +631,7 @@ jobs:
           set -euo pipefail
           # Re-read labels NOW — the event payload is stale by the time review finishes.
           labels=$(gh pr view "$PR" --repo "$REPO" --json labels --jq '.labels[].name')
-          if printf '%s\n' "$labels" | grep -qx automerge; then
+          if grep -qx automerge <<< "$labels"; then
             gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$HEAD_SHA"
             echo "merged=true" >> "$GITHUB_OUTPUT"
             echo "PR #$PR merged at $HEAD_SHA."

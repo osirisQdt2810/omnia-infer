@@ -13,8 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.wire import WireError
-from omnia_infer.inference.serving.quota import (
+from omnia_infer.core.contracts.quota.terms import (
     QUOTA_WIRE,
     Grant,
     LeaseReply,
@@ -25,6 +24,7 @@ from omnia_infer.inference.serving.quota import (
     TenantLease,
     TenantTerms,
 )
+from omnia_infer.core.contracts.wire import WireError
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "quota" / "v1"
 UPDATE = os.environ.get("OMNIA_INFER_UPDATE_GOLDEN") == "1"

@@ -1,0 +1,7067 @@
+{
+ "builds": {
+  "apple_vision": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 11,
+      "engine": "apple_vision",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "diffusers": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 2600,
+      "engine": "diffusers",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 3200,
+      "engine": "diffusers",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "rocm",
+      "arch": "x86_64",
+      "download_mib": 3200,
+      "engine": "diffusers",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "x86_64",
+      "download_mib": 3200,
+      "engine": "diffusers",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "faster_whisper": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 60,
+      "engine": "faster_whisper",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 60,
+      "engine": "faster_whisper",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     },
+     {
+      "sha256": "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142",
+      "type": "GpuLibsRequirement",
+      "url": "https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
+      "version": "12.8",
+      "wheel_bytes": 594346921
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "kokoro": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 900,
+      "engine": "kokoro",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 2400,
+      "engine": "kokoro",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "x86_64",
+      "download_mib": 2400,
+      "engine": "kokoro",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "llamacpp": [
+   {
+    "steps": [
+     {
+      "archive_bytes": 17066377,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-macos-arm64.tar.gz"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "archive_bytes": 25598865,
+      "binary_path": "llama-server.exe",
+      "sha256": "1c61e1b217253870cd32b1f8b066c8d9873776b30a3f26720f33468361dd78f8",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cpu-x64.zip"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "archive_bytes": 23770604,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-x64.tar.gz"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "archive_bytes": 17066377,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-macos-arm64.tar.gz"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "archive_bytes": 375547503,
+      "binary_path": "llama-server.exe",
+      "sha256": "0a95aeee1a1289fb88b982f40885d9a404a5d924d127c8f8b75e6242a24a9591",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cuda-12.4-x64.zip"
+     },
+     {
+      "sha256": "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af",
+      "type": "GpuLibsRequirement",
+      "url": "https://files.pythonhosted.org/packages/70/61/7d7b3c70186fb651d0fbd35b01dbfc8e755f69fd58f817f3d0f642df20c3/nvidia_cublas_cu12-12.8.4.1-py3-none-win_amd64.whl",
+      "version": "12.8",
+      "wheel_bytes": 567544208
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "archive_bytes": 229754183,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz"
+     },
+     {
+      "sha256": "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142",
+      "type": "GpuLibsRequirement",
+      "url": "https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
+      "version": "12.8",
+      "wheel_bytes": 594346921
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "archive_bytes": 38599391,
+      "binary_path": "llama-server.exe",
+      "sha256": "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-vulkan-x64.zip"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "archive_bytes": 36505403,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "0c594d3959fc30b3bec61f7a6a488552bc78d97f3793ebd9e96400a4c168381a",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-vulkan-x64.tar.gz"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "mlx": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 180,
+      "engine": "mlx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "mlx_whisper": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 130,
+      "engine": "mlx_whisper",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "nemo": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 3600,
+      "engine": "nemo",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "parakeet_mlx": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 120,
+      "engine": "parakeet_mlx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "piper": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 50,
+      "engine": "piper",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "rapidocr": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 110,
+      "engine": "rapidocr",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "sentence_onnx": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "sherpa_onnx": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 50,
+      "engine": "sherpa_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "silero": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "silero",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "vieneu": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 100,
+      "engine": "vieneu",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "vllm": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 4200,
+      "engine": "vllm",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "vllm_metal": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 520,
+      "engine": "vllm_metal",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
+  "wav2vec2_onnx": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 60,
+      "engine": "wav2vec2_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ]
+ },
+ "models": [
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Qwen3 Instruct",
+   "id": "qwen3-1.7b-q4_k_m",
+   "kind": "text",
+   "language": "",
+   "licence": "Apache-2.0",
+   "name": "Qwen3 1.7B Instruct",
+   "size_label": "1.7B",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "Qwen3-1.7B-Q4_K_M.gguf",
+       "sha256": "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897",
+       "size": 1107409472,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_K_M.gguf"
+      }
+     ],
+     "context_length": 0,
+     "cost": {
+      "active_fraction": 1.0,
+      "active_params_b": 1.7,
+      "kv_bytes_per_token": 114688,
+      "type": "ModelCost"
+     },
+     "ctx_size": 8192,
+     "engine": "llamacpp",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2300,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 2300,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [
+      [
+       "layers",
+       28
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [
+      "--reasoning",
+      "off"
+     ],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Qwen3 Instruct",
+   "id": "qwen3-4b-instruct-2507-q4_k_m",
+   "kind": "text",
+   "language": "",
+   "licence": "Apache-2.0",
+   "name": "Qwen3 4B Instruct",
+   "size_label": "4B",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/added_tokens.json",
+       "sha256": "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+       "size": 707,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/added_tokens.json"
+      },
+      {
+       "path": "mlx/chat_template.jinja",
+       "sha256": "40c21f34cf67d8c760ef72f8ad3ae5afad514299d4b06e91dd9a8d705af7b541",
+       "size": 4040,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/chat_template.jinja"
+      },
+      {
+       "path": "mlx/config.json",
+       "sha256": "574349e5a343236546fda55e4744a76e181f534182d7dc60ff1bad7e7a502849",
+       "size": 938,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/config.json"
+      },
+      {
+       "path": "mlx/generation_config.json",
+       "sha256": "835fffe355c9438e7a25be099b3fccaa98350b83451f9fd2d99512e74f1ade48",
+       "size": 238,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/generation_config.json"
+      },
+      {
+       "path": "mlx/merges.txt",
+       "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+       "size": 1671853,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/merges.txt"
+      },
+      {
+       "path": "mlx/model.safetensors",
+       "sha256": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+       "size": 2263022417,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/model.safetensors"
+      },
+      {
+       "path": "mlx/model.safetensors.index.json",
+       "sha256": "388d811b8b7c2608dd04cce1bcb04a8bf715d19b42790894e6d3427ff429a777",
+       "size": 63964,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/model.safetensors.index.json"
+      },
+      {
+       "path": "mlx/special_tokens_map.json",
+       "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+       "size": 613,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/special_tokens_map.json"
+      },
+      {
+       "path": "mlx/tokenizer.json",
+       "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+       "size": 11422654,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/tokenizer.json"
+      },
+      {
+       "path": "mlx/tokenizer_config.json",
+       "sha256": "4397cc477eb6d79715ccd2000accd6b3531928f30029665832fa1b255f24d2b9",
+       "size": 5440,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/tokenizer_config.json"
+      },
+      {
+       "path": "mlx/vocab.json",
+       "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+       "size": 2776833,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/vocab.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": {
+      "active_fraction": 1.0,
+      "active_params_b": 4.0,
+      "kv_bytes_per_token": 147456,
+      "type": "ModelCost"
+     },
+     "ctx_size": 8192,
+     "engine": "vllm_metal",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 4800,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [
+      [
+       "kv_bytes_per_token",
+       147456
+      ],
+      [
+       "kv_cache_gib",
+       1.5
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+       "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+       "size": 2497281120,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+      }
+     ],
+     "context_length": 0,
+     "cost": {
+      "active_fraction": 1.0,
+      "active_params_b": 4.0,
+      "kv_bytes_per_token": 147456,
+      "type": "ModelCost"
+     },
+     "ctx_size": 8192,
+     "engine": "llamacpp",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 3900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 3900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [
+      [
+       "layers",
+       36
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [
+      [
+       "qwen3.fused_decode",
+       []
+      ]
+     ],
+     "assets": [
+      {
+       "path": "mlx/added_tokens.json",
+       "sha256": "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680",
+       "size": 707,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/added_tokens.json"
+      },
+      {
+       "path": "mlx/chat_template.jinja",
+       "sha256": "40c21f34cf67d8c760ef72f8ad3ae5afad514299d4b06e91dd9a8d705af7b541",
+       "size": 4040,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/chat_template.jinja"
+      },
+      {
+       "path": "mlx/config.json",
+       "sha256": "574349e5a343236546fda55e4744a76e181f534182d7dc60ff1bad7e7a502849",
+       "size": 938,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/config.json"
+      },
+      {
+       "path": "mlx/generation_config.json",
+       "sha256": "835fffe355c9438e7a25be099b3fccaa98350b83451f9fd2d99512e74f1ade48",
+       "size": 238,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/generation_config.json"
+      },
+      {
+       "path": "mlx/merges.txt",
+       "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+       "size": 1671853,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/merges.txt"
+      },
+      {
+       "path": "mlx/model.safetensors",
+       "sha256": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+       "size": 2263022417,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/model.safetensors"
+      },
+      {
+       "path": "mlx/model.safetensors.index.json",
+       "sha256": "388d811b8b7c2608dd04cce1bcb04a8bf715d19b42790894e6d3427ff429a777",
+       "size": 63964,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/model.safetensors.index.json"
+      },
+      {
+       "path": "mlx/special_tokens_map.json",
+       "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd",
+       "size": 613,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/special_tokens_map.json"
+      },
+      {
+       "path": "mlx/tokenizer.json",
+       "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+       "size": 11422654,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/tokenizer.json"
+      },
+      {
+       "path": "mlx/tokenizer_config.json",
+       "sha256": "4397cc477eb6d79715ccd2000accd6b3531928f30029665832fa1b255f24d2b9",
+       "size": 5440,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/tokenizer_config.json"
+      },
+      {
+       "path": "mlx/vocab.json",
+       "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+       "size": 2776833,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/resolve/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b/vocab.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": {
+      "active_fraction": 1.0,
+      "active_params_b": 4.0,
+      "kv_bytes_per_token": 147456,
+      "type": "ModelCost"
+     },
+     "ctx_size": 0,
+     "engine": "mlx",
+     "extensions": [
+      "qkv4",
+      "qkrope",
+      "qmvadd4",
+      "qmlp4"
+     ],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 3900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Gemma 4",
+   "id": "gemma-4-26b-a4b-it",
+   "kind": "text",
+   "language": "",
+   "licence": "Apache-2.0",
+   "name": "Gemma 4 26B A4B",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
+       "sha256": "f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f",
+       "size": 16947541728,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/c099eb48e663fd284577b04978a94ffccb261841/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf"
+      }
+     ],
+     "context_length": 0,
+     "cost": {
+      "active_fraction": 0.15079365079365079,
+      "active_params_b": 3.8,
+      "kv_bytes_per_token": 225280,
+      "type": "ModelCost"
+     },
+     "ctx_size": 16384,
+     "engine": "llamacpp",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 18500,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 19000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 2,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [
+      "-fa",
+      "on",
+      "--jinja",
+      "--reasoning-budget",
+      "0"
+     ],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Qwen2.5 Instruct",
+   "id": "qwen2.5-14b-instruct",
+   "kind": "text",
+   "language": "",
+   "licence": "Apache-2.0",
+   "name": "Qwen2.5 14B Instruct (AWQ)",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "0c174aa8d52f5dec4c2e0d4b3ec4b1ff261d16bb80b58f03c1c06528e6ed6640",
+       "size": 841,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/config.json"
+      },
+      {
+       "path": "generation_config.json",
+       "sha256": "9df8ac8558514924f3481a609f1e5590ab4416efc600b12ad805155d79581c59",
+       "size": 243,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/generation_config.json"
+      },
+      {
+       "path": "merges.txt",
+       "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+       "size": 1671839,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/merges.txt"
+      },
+      {
+       "path": "model.safetensors.index.json",
+       "sha256": "ffa9ad9dba1428d7e924ab03ab51b28865ddfad58b60f4d3d786f4f811a723cc",
+       "size": 107402,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/model.safetensors.index.json"
+      },
+      {
+       "path": "model-00001-of-00003.safetensors",
+       "sha256": "4e874dc3b1febb5b22fe74a8793066ae430d90cdbc51765d0a4eb44a82a1fbbd",
+       "size": 3988804408,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/model-00001-of-00003.safetensors"
+      },
+      {
+       "path": "model-00002-of-00003.safetensors",
+       "sha256": "b3b25da74cc854cdc726956f8152f1dda8519c7bb7d4724ac12c1312463e61c8",
+       "size": 3968309440,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/model-00002-of-00003.safetensors"
+      },
+      {
+       "path": "model-00003-of-00003.safetensors",
+       "sha256": "25b97bf28033ed4560387293ce76bd3dc55a22882fea005a10c137b6478dae85",
+       "size": 2023056736,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/model-00003-of-00003.safetensors"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+       "size": 7031645,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/tokenizer.json"
+      },
+      {
+       "path": "tokenizer_config.json",
+       "sha256": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+       "size": 7305,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/tokenizer_config.json"
+      },
+      {
+       "path": "vocab.json",
+       "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+       "size": 2776833,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Qwen/Qwen2.5-14B-Instruct-AWQ/resolve/539535859b135b0244c91f3e59816150c8056698/vocab.json"
+      }
+     ],
+     "context_length": 32768,
+     "cost": {
+      "active_fraction": 1.0,
+      "active_params_b": 14.7,
+      "kv_bytes_per_token": 196608,
+      "type": "ModelCost"
+     },
+     "ctx_size": 0,
+     "engine": "vllm",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 15000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "cuda",
+       "arch": "x86_64",
+       "os": "linux",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-tiny",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "MIT",
+   "name": "Whisper tiny",
+   "size_label": "tiny",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8",
+       "size": 2249,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+       "size": 75538270,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/model.bin"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+       "size": 2203239,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.txt",
+       "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+       "size": 459861,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/vocabulary.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 300,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 500,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "aaff20ce8f69beddee3fe0cc1e08f4e92f58586cb9f12ba00a6f73cbfec1cb1c",
+       "size": 262,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-tiny-mlx/resolve/6caf9c55601caafbe6508a8b0d216bdf4783c4e8/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "0e03a5993d6eea43b07ee2dcc772b0e4cef5bb227257dacc24bf289387d49186",
+       "size": 74418540,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-tiny-mlx/resolve/6caf9c55601caafbe6508a8b0d216bdf4783c4e8/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 800,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-tiny.en",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Whisper tiny.en",
+   "size_label": "tiny.en",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "14b1b421a90349bc551b881461426b561a874049cb9e4c4864f2ca384f6a7cc5",
+       "size": 2317,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-tiny.en/resolve/0d3d19a32d3338f10357c0889762bd8d64bbdeba/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "1a5afae06a4db91c975c9a9d78be5cc110ee4ea022ad57d55492e4550e936b2a",
+       "size": 75537502,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-tiny.en/resolve/0d3d19a32d3338f10357c0889762bd8d64bbdeba/model.bin"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+       "size": 2128466,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-tiny.en/resolve/0d3d19a32d3338f10357c0889762bd8d64bbdeba/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.txt",
+       "sha256": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf",
+       "size": 422309,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-tiny.en/resolve/0d3d19a32d3338f10357c0889762bd8d64bbdeba/vocabulary.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 300,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 500,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "452e616242261333a661bc86db762b3720d6cc7e2eccd3d8e19a631871c26dd9",
+       "size": 262,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-tiny.en-mlx/resolve/5f4dafbb28e62a53c1b10426ff7eed36ca733bf7/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "4627203f0807d6496dda0d200e893b04ff24c98e73aa51c485c06203a0330b17",
+       "size": 74417804,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-tiny.en-mlx/resolve/5f4dafbb28e62a53c1b10426ff7eed36ca733bf7/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 800,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-base",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "MIT",
+   "name": "Whisper base",
+   "size_label": "base",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a",
+       "size": 2309,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9",
+       "size": 145217532,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/model.bin"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+       "size": 2203239,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.txt",
+       "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+       "size": 459861,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/vocabulary.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 400,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 700,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "737220a6d958b3ad48e78f840fa991556266983c84ea2ca40e413389c62e4c2f",
+       "size": 262,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-base-mlx/resolve/1e3e249fb8d01c655324bd6841b1deadffd6d04c/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "2f57d5f3ef473054c638961f90716f4ee415e8108de81313eccb2c5fd62eff0b",
+       "size": 143724204,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-base-mlx/resolve/1e3e249fb8d01c655324bd6841b1deadffd6d04c/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 1000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-base.en",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Whisper base.en",
+   "size_label": "base.en",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "f3bc3821e9fc76a27bae538e11ae5b677dcdd352b4600429ce7951d398569aeb",
+       "size": 2227,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef",
+       "size": 145216508,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/model.bin"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+       "size": 2128466,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.txt",
+       "sha256": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf",
+       "size": 422309,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/vocabulary.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 400,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 700,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "b0f55e86f8092c1188306dc346742253f759aecea0da7b00ae526e566fd53b14",
+       "size": 262,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-base.en-mlx/resolve/aa0678c3466ed62c5c6114ec600a0e1f96820089/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "b6c8ee500656e04e8e57c2949a5253f0dda002ba36cd1561846574dbcf01132e",
+       "size": 143723132,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-base.en-mlx/resolve/aa0678c3466ed62c5c6114ec600a0e1f96820089/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 1000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-small",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "MIT",
+   "name": "Whisper small",
+   "size_label": "small",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828",
+       "size": 2370,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+       "size": 483546902,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+       "size": 2203239,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.txt",
+       "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+       "size": 459861,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/vocabulary.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 1400,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "e8f58e638208af66d5d5d67801259dc7a12d199e971967a9f9d33a8e3635668e",
+       "size": 266,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-small-mlx/resolve/45f3915923c7a79a5a5b5a7d909d39aeb0e5630e/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "55b6674c9b339702d486e2b1573839a66f8ec8f821ed2886993ef717a86b09f5",
+       "size": 481307592,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-small-mlx/resolve/45f3915923c7a79a5a5b5a7d909d39aeb0e5630e/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 1900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-small.en",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Whisper small.en",
+   "size_label": "small.en",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "666a9605530ac1f61fa8177f3702b4dacec9966749e42610839fcc32661d5fae",
+       "size": 2657,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/d1d751a5f8271d482d14ca55d9e2deeebbae577f/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a",
+       "size": 483545366,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/d1d751a5f8271d482d14ca55d9e2deeebbae577f/model.bin"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+       "size": 2128466,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/d1d751a5f8271d482d14ca55d9e2deeebbae577f/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.txt",
+       "sha256": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf",
+       "size": 422309,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/d1d751a5f8271d482d14ca55d9e2deeebbae577f/vocabulary.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 1400,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "40028e43687458e79ba89cc16bf14184c5414a5cbc00fd511f8f78d138647afd",
+       "size": 266,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-small.en-mlx/resolve/52a88bf6e98b114a210c21bb83e22d6e1505cb73/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "1bb29b030aca711a035f7a084a0eefac6251ecc2bdd356fa748858fbad082f5a",
+       "size": 481306200,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-small.en-mlx/resolve/52a88bf6e98b114a210c21bb83e22d6e1505cb73/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 1900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-medium",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "MIT",
+   "name": "Whisper medium",
+   "size_label": "medium",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "3622a2ddc41ec0e0fd4e68c13c6830f03b90c38d89aaad184de02c8c642cf807",
+       "size": 2257,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-medium/resolve/08e178d48790749d25932bbc082711ddcfdfbc4f/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae",
+       "size": 1527906378,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-medium/resolve/08e178d48790749d25932bbc082711ddcfdfbc4f/model.bin"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+       "size": 2203239,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-medium/resolve/08e178d48790749d25932bbc082711ddcfdfbc4f/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.txt",
+       "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+       "size": 459861,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-medium/resolve/08e178d48790749d25932bbc082711ddcfdfbc4f/vocabulary.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 2900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "3ff0b3f17a5a3a614327ffd835a3c8f6c78f39cbd39e84dbff4b0ae267c4d2e4",
+       "size": 268,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-medium-mlx/resolve/7fc08c4eac4c316526498f147dfdee6f6303f975/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "10b597c2bcb1bcc38b2d3d24cd4f0885f461a7cd70e8444d6ad5a763ece549ea",
+       "size": 1524924912,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-medium-mlx/resolve/7fc08c4eac4c316526498f147dfdee6f6303f975/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 3100,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-medium.en",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Whisper medium.en",
+   "size_label": "medium.en",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "4a1848ebabe7938d9797c15a2e8e4ce1d36e6fd4a43d096ae5955257c67c7962",
+       "size": 2643,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-medium.en/resolve/a29b04bd15381511a9af671baec01072039215e3/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "11b220779aea4c6f3ce9d2549c8a95ea869ed84066864b999531ef53e594fe5b",
+       "size": 1527904330,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-medium.en/resolve/a29b04bd15381511a9af671baec01072039215e3/model.bin"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+       "size": 2128466,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-medium.en/resolve/a29b04bd15381511a9af671baec01072039215e3/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.txt",
+       "sha256": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf",
+       "size": 422309,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-medium.en/resolve/a29b04bd15381511a9af671baec01072039215e3/vocabulary.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 2900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "20f1b6b70cab52e6669c2a095fd3bcc16aa25c7e367d29060f876d4728832b45",
+       "size": 268,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-medium.en-mlx/resolve/8d0335069b551e8586b8a4680674403d9417dfe4/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "66cda8c3df03af0b922764620d46734240ab82c54348c5848238c8604bdadbdb",
+       "size": 1524923056,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-medium.en-mlx/resolve/8d0335069b551e8586b8a4680674403d9417dfe4/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 3100,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-large-v3",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "MIT",
+   "name": "Whisper large-v3",
+   "size_label": "large-v3",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "a9306624f5ec14270a014b647e5c316b6e03a662c369758d1b90697a7b0655b9",
+       "size": 2394,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1",
+       "size": 3087284237,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/model.bin"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+       "size": 340,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/preprocessor_config.json"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca",
+       "size": 2480617,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.json",
+       "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+       "size": 1068114,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/vocabulary.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 3800,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": false
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 4700,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "ac4c54c7011f31fe9d97cea8217b434799f997106c9638d0114f04ebbb65dc08",
+       "size": 342,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-large-v3-mlx-8bit/resolve/04ca5b03c22d72ddf4f4b2d808a28bf9902fb71a/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "890ee7a120c2cc239b7a17fefed7726df9feaec5488f2e02a0eda909beac5749",
+       "size": 1707566240,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-large-v3-mlx-8bit/resolve/04ca5b03c22d72ddf4f4b2d808a28bf9902fb71a/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 3300,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Whisper",
+   "id": "whisper-large-v3-turbo",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "MIT",
+   "name": "Whisper large-v3-turbo",
+   "size_label": "large-v3-turbo",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+       "size": 2263,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+       "size": 1617884929,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/model.bin"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+       "size": 340,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/preprocessor_config.json"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+       "size": 2710337,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.json",
+       "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+       "size": 1068114,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo/resolve/0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf/vocabulary.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": false
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 2500,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "b34fc29e4e11e0a25e812775dd67f4dd16fc2c8eb43d28ae25ff7d660ecb6379",
+       "size": 268,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-large-v3-turbo/resolve/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb/config.json"
+      },
+      {
+       "path": "mlx/weights.safetensors",
+       "sha256": "951ed3fc1203e6a62467abb2144a96ce7eafca8fa77e3704fdb8635ff3e7f8a6",
+       "size": 1613977612,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/whisper-large-v3-turbo/resolve/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb/weights.safetensors"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 2900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "word_timestamps",
+    "stream"
+   ],
+   "family": "Parakeet",
+   "id": "parakeet-tdt-0.6b-v2",
+   "kind": "stt",
+   "language": "en",
+   "licence": "CC-BY-4.0",
+   "name": "Parakeet TDT 0.6B v2",
+   "size_label": "0.6B v2",
+   "stream_languages": [
+    "en"
+   ],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "9bd323e60afe2615c983a5d9fc3a2c0470df2a03edf90c0f861bd59509d07264",
+       "size": 36176,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v2/resolve/8ae155301e23d820d82aa60d24817c900e69e487/config.json"
+      },
+      {
+       "path": "mlx/model.safetensors",
+       "sha256": "b958c37a6baa6874a279108755c8f2818e27bf647d72d54800a234a421341dfe",
+       "size": 2471559904,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v2/resolve/8ae155301e23d820d82aa60d24817c900e69e487/model.safetensors"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "parakeet_mlx",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 3000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [
+      [
+       "stt.sherpa_onnx",
+       [
+        [
+         "model_type",
+         "nemo_transducer"
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "onnx/encoder.int8.onnx",
+       "sha256": "92a10bd9c23936ea0566c29f963bc57c2a5df4261b6a8921c39abea66557ca8b",
+       "size": 652282309,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/encoder.int8.onnx"
+      },
+      {
+       "path": "onnx/decoder.int8.onnx",
+       "sha256": "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41",
+       "size": 7257753,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/decoder.int8.onnx"
+      },
+      {
+       "path": "onnx/joiner.int8.onnx",
+       "sha256": "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428",
+       "size": 1739080,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/joiner.int8.onnx"
+      },
+      {
+       "path": "onnx/tokens.txt",
+       "sha256": "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d",
+       "size": 9384,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/84b478d541cdbf0c296a7ab5f1e20a6f8f998114/tokens.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "sherpa_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2100,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "word_timestamps",
+    "stream"
+   ],
+   "family": "Parakeet",
+   "id": "parakeet-tdt-0.6b-v3",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "CC-BY-4.0",
+   "name": "Parakeet TDT 0.6B v3 \u00b7 25 European languages",
+   "size_label": "0.6B v3",
+   "stream_languages": [
+    "bg",
+    "cs",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "et",
+    "fi",
+    "fr",
+    "hr",
+    "hu",
+    "it",
+    "lt",
+    "lv",
+    "mt",
+    "nl",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sk",
+    "sl",
+    "sv",
+    "uk"
+   ],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "f320f1292511f34ec47f513755fe20fd01dbfc09a925d42730e66059a6e1ef4c",
+       "size": 244093,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3/resolve/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/config.json"
+      },
+      {
+       "path": "mlx/model.safetensors",
+       "sha256": "05e01c7f396c298cf7d23f61da7b504adeab698f0aaeafd9c82d198625464592",
+       "size": 2508288736,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3/resolve/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/model.safetensors"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "parakeet_mlx",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 3000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [
+      [
+       "stt.sherpa_onnx",
+       [
+        [
+         "model_type",
+         "nemo_transducer"
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "onnx/encoder.int8.onnx",
+       "sha256": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8",
+       "size": 653312901,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/encoder.int8.onnx"
+      },
+      {
+       "path": "onnx/decoder.int8.onnx",
+       "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+       "size": 11845274,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/decoder.int8.onnx"
+      },
+      {
+       "path": "onnx/joiner.int8.onnx",
+       "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+       "size": 6355277,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/joiner.int8.onnx"
+      },
+      {
+       "path": "onnx/tokens.txt",
+       "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+       "size": 93939,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/tokens.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "sherpa_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2200,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Distil-Whisper",
+   "id": "distil-whisper-large-v3",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Distil-Whisper large-v3",
+   "size_label": "large-v3",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "90c55f775cc4e0bb17293d0bf12f96557a486f20dea886fabd8e6075a3588b21",
+       "size": 2690,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "b79368e19b6623813609431a6e5ee309a71506701ebc49fd7820e692dec7c5f5",
+       "size": 1512927867,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/model.bin"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+       "size": 340,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/preprocessor_config.json"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca",
+       "size": 2480617,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.json",
+       "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+       "size": 1068114,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-large-v3/resolve/c3058b475261292e64a0412df1d2681c06260fab/vocabulary.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 2100,
+        "speed_hint": "too slow on a processor",
+        "type": "ModeFit",
+        "viable": false
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 2400,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "ee36db379cd5a9aec87c890dc87199e48affac2a5d8f077e1f2b98068a95afd7",
+       "size": 268,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/distil-whisper-large-v3/resolve/e1c3c155644be59f8b477c0186719442f7e3fbb0/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "dacfaf0b80d75c8b217a77a1e1da49d935a17a7581618f4811bd1e94aa7a92d5",
+       "size": 1509130112,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/distil-whisper-large-v3/resolve/e1c3c155644be59f8b477c0186719442f7e3fbb0/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 2800,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Distil-Whisper",
+   "id": "distil-whisper-medium.en",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Distil-Whisper medium.en",
+   "size_label": "medium.en",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "8fbd09f4b35e38db19b1cf43ed4d812b8da7c6b791aafbc93b37dc82f198ab70",
+       "size": 2574,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "d4cb75d823dcd2647191064da76f026774c06c036908f38456165368d0e2d66a",
+       "size": 788826555,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/model.bin"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+       "size": 339,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/preprocessor_config.json"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "79eb6cded9fd5d31cc83def0bc5fc9b3afa4973df1da4c7fbc89c44adfa8fe32",
+       "size": 2405678,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.json",
+       "sha256": "4dadfee7c4a871665f65c06037f5f5ec893fb2d7f5eb4cf11063618e31dbe11a",
+       "size": 825480,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-medium.en/resolve/80ddfce281f77766d8943d63109199fc8145dfa5/vocabulary.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 1300,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 1700,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "mlx/config.json",
+       "sha256": "024b0154af672b81c092430dde44993232ecb3c8d661ff5ee755618c9665c306",
+       "size": 267,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/distil-whisper-medium.en/resolve/ee427a6c8fab52819a73f3d466cf140d60f2e1d5/config.json"
+      },
+      {
+       "path": "mlx/weights.npz",
+       "sha256": "b33bec7108952dff40a7fec341854e0d019b6a556cf9d8ec62ec07fe6fa5055a",
+       "size": 785801552,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/mlx-community/distil-whisper-medium.en/resolve/ee427a6c8fab52819a73f3d466cf140d60f2e1d5/weights.npz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "mlx_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 2200,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "metal",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "prompt",
+    "word_timestamps",
+    "score"
+   ],
+   "family": "Distil-Whisper",
+   "id": "distil-whisper-small.en",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Distil-Whisper small.en",
+   "size_label": "small.en",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "b571ae8022a34c1df50876a65b5f813a5c22e5ee3b87bc0e4db5662dfc9c2c3d",
+       "size": 2812,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/config.json"
+      },
+      {
+       "path": "model.bin",
+       "sha256": "1187de3982cdcf962a2fb8f797e429fb4651b875b18fe9ce50b58b52fc9072b7",
+       "size": 332308257,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/model.bin"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+       "size": 339,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/preprocessor_config.json"
+      },
+      {
+       "path": "tokenizer.json",
+       "sha256": "c9c77688528c0509abbd41873edab16384b8f041531b1d3092ab4d1d83a02a50",
+       "size": 2405466,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/tokenizer.json"
+      },
+      {
+       "path": "vocabulary.json",
+       "sha256": "4dadfee7c4a871665f65c06037f5f5ec893fb2d7f5eb4cf11063618e31dbe11a",
+       "size": 825480,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/ef77d90526ccd62cde3808ee70626a01e5cf83e4/vocabulary.json"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "faster_whisper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 700,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 900,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "word_timestamps",
+    "stream"
+   ],
+   "family": "Nemotron Speech",
+   "id": "nemotron-speech-streaming-en-0.6b",
+   "kind": "stt",
+   "language": "en",
+   "licence": "NVIDIA Open Model License",
+   "name": "Nemotron Speech Streaming 0.6B",
+   "size_label": "",
+   "stream_languages": [
+    "en"
+   ],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [
+      [
+       "stt.nemo",
+       [
+        [
+         "stream_context",
+         [
+          70,
+          1
+         ]
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "nemo/nemotron-speech-streaming-en-0.6b.nemo",
+       "sha256": "283638054c44f6794e74fe9af9048d78a6d9d6c058c12131856c7859a62ac9cd",
+       "size": 2473041920,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b/resolve/ebe59e5a817142986528bbbee5dba8db7b38ed50/nemotron-speech-streaming-en-0.6b.nemo"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "nemo",
+     "extensions": [],
+     "fit": [
+      [
+       "gpu",
+       {
+        "needs_mib": 6200,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "gpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "cuda",
+       "arch": "x86_64",
+       "os": "linux",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Moonshine",
+   "id": "moonshine-tiny",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Moonshine tiny",
+   "size_label": "tiny",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [
+      [
+       "stt.sherpa_onnx",
+       [
+        [
+         "model_type",
+         "moonshine"
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "onnx/preprocess.onnx",
+       "sha256": "f33addce61a143460fe753b5ee5b7db255e5140b5b779c065b94f6c83ff0bf4e",
+       "size": 6800738,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/preprocess.onnx"
+      },
+      {
+       "path": "onnx/encode.int8.onnx",
+       "sha256": "8774dfba578de027ec6595c2c654a0836434489bc963a0db124a7f181f571acb",
+       "size": 18249187,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/encode.int8.onnx"
+      },
+      {
+       "path": "onnx/uncached_decode.int8.onnx",
+       "sha256": "216737000dd5881a17aa043f6bbd286add33e4c3b0ae257153e2ec15438bdc41",
+       "size": 53216096,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/uncached_decode.int8.onnx"
+      },
+      {
+       "path": "onnx/cached_decode.int8.onnx",
+       "sha256": "2aff28bba6a03d8dcf5c9feac45462629bae37317442299f28115ad09da773f6",
+       "size": 45264830,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/cached_decode.int8.onnx"
+      },
+      {
+       "path": "onnx/tokens.txt",
+       "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea",
+       "size": 436688,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8/resolve/bf2b762c076d8ea61e2af0b3851c9564fb77552e/tokens.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "sherpa_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 500,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Moonshine",
+   "id": "moonshine-base",
+   "kind": "stt",
+   "language": "en",
+   "licence": "MIT",
+   "name": "Moonshine base",
+   "size_label": "base",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [
+      [
+       "stt.sherpa_onnx",
+       [
+        [
+         "model_type",
+         "moonshine"
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "onnx/preprocess.onnx",
+       "sha256": "ffa630d395c5ccf76f5d4954be5b882df76aaf6491519ec01fd82ea7a3819fb2",
+       "size": 14077290,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/preprocess.onnx"
+      },
+      {
+       "path": "onnx/encode.int8.onnx",
+       "sha256": "7e38770f776f2e5583a53b052936005df2ba5c833d7e09c2a5fd796b94bf73e2",
+       "size": 50311494,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/encode.int8.onnx"
+      },
+      {
+       "path": "onnx/uncached_decode.int8.onnx",
+       "sha256": "c01f4b35093bcac20d352d23a75a539e772964579f9d024a90e5e6f09cae9987",
+       "size": 122120451,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/uncached_decode.int8.onnx"
+      },
+      {
+       "path": "onnx/cached_decode.int8.onnx",
+       "sha256": "2db74e51cedf64a8b1be3c8192e0bb5e4923af0e90bd9e87f8e8771873f8ea03",
+       "size": 99983837,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/cached_decode.int8.onnx"
+      },
+      {
+       "path": "onnx/tokens.txt",
+       "sha256": "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea",
+       "size": 436688,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8/resolve/052b0798ad1bf046a140fdd4efcd9426530fa3f5/tokens.txt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "sherpa_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 700,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [
+      [
+       "language",
+       "en"
+      ]
+     ],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
+    "phonemes",
+    "score"
+   ],
+   "family": "Sound recogniser",
+   "id": "wav2vec2-phonemes-large",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "Apache-2.0",
+   "name": "wav2vec2 sound recogniser",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [
+      [
+       "stt.wav2vec2_onnx",
+       [
+        [
+         "g2p_voices",
+         [
+          [
+           "en",
+           "en-us"
+          ]
+         ]
+        ],
+        [
+         "inventory",
+         "espeak-ipa"
+        ],
+        [
+         "masks",
+         [
+          [
+           "en",
+           [
+            "n",
+            "s",
+            "t",
+            "\u0259",
+            "l",
+            "\u026a",
+            "k",
+            "d",
+            "m",
+            "\u025b",
+            "\u027e",
+            "p",
+            "z",
+            "\u00f0",
+            "f",
+            "j",
+            "v",
+            "b",
+            "\u0279",
+            "\u028a",
+            "i\u02d0",
+            "w",
+            "\u028c",
+            "\u0261",
+            "\u00e6",
+            "a\u026a",
+            "\u0283",
+            "h",
+            "\u014b",
+            "\u025a",
+            "e\u026a",
+            "u\u02d0",
+            "o\u028a",
+            "\u03b8",
+            "a\u028a",
+            "d\u0292",
+            "\u025c\u02d0",
+            "\u0292",
+            "t\u0283",
+            "\u0254\u02d0",
+            "\u0251\u02d0\u0279",
+            "\u0254\u02d0\u0279",
+            "o\u02d0\u0279",
+            "\u0254\u026a",
+            "\u026a\u0279",
+            "\u025b\u0279",
+            "\u028a\u0279",
+            "a\u026a\u025a",
+            "\u0259l",
+            "\u1d7b",
+            "\u0251\u02d0",
+            "i",
+            "\u0294",
+            "o\u02d0"
+           ]
+          ]
+         ]
+        ]
+       ]
+      ]
+     ],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "428b7781d080ad9463dca0e17e5066073cb691bfc14a178a85e76ac79c1f4a0f",
+       "size": 2382,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX/resolve/c69750f5043e5e1f8a71ab95dd3b98338c280c92/config.json"
+      },
+      {
+       "path": "preprocessor_config.json",
+       "sha256": "a2254a5b58f72cd4de3632f8eee64f3f098b7c1402128d2f419e7d00ae13e335",
+       "size": 212,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX/resolve/c69750f5043e5e1f8a71ab95dd3b98338c280c92/preprocessor_config.json"
+      },
+      {
+       "path": "vocab.json",
+       "sha256": "d732ab2456c0c017930001dc9af0b41b3b93d25b2eb9740bf9d925508d7d87d0",
+       "size": 4637,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX/resolve/c69750f5043e5e1f8a71ab95dd3b98338c280c92/vocab.json"
+      },
+      {
+       "path": "onnx/model_quantized.onnx",
+       "sha256": "3d1479b5c70836645a4310902479f7f7e8bbc8c16c58745d918804f4f6f9d120",
+       "size": 317712852,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX/resolve/c69750f5043e5e1f8a71ab95dd3b98338c280c92/onnx/model_quantized.onnx"
+      },
+      {
+       "path": "g2p/cmudict.dict",
+       "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22",
+       "size": 3618488,
+       "type": "PinnedAsset",
+       "url": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "wav2vec2_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 1400,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Piper",
+   "id": "piper-vi_VN-vais1000-medium",
+   "kind": "tts",
+   "language": "vi",
+   "licence": "MIT",
+   "name": "Piper \u00b7 vi \u00b7 vais1000",
+   "size_label": "vais1000",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "vi_VN-vais1000-medium.onnx",
+       "sha256": "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab",
+       "size": 63201294,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx?download=true"
+      },
+      {
+       "path": "vi_VN-vais1000-medium.onnx.json",
+       "sha256": "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0",
+       "size": 4860,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json?download=true"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "piper",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 63,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": [
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "default",
+     "language": "vi",
+     "name": "vais1000",
+     "type": "VoiceSpec"
+    }
+   ]
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Kokoro",
+   "id": "kokoro-82m",
+   "kind": "tts",
+   "language": "en",
+   "licence": "Apache-2.0",
+   "name": "Kokoro 82M \u00b7 54 English voices",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "config.json",
+       "sha256": "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f",
+       "size": 2351,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/config.json"
+      },
+      {
+       "path": "kokoro-v1_0.pth",
+       "sha256": "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4",
+       "size": 327212226,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/kokoro-v1_0.pth"
+      },
+      {
+       "path": "voices/af_alloy.pt",
+       "sha256": "6d877149dd8b348fbad12e5845b7e43d975390e9f3b68a811d1d86168bef5aa3",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_alloy.pt"
+      },
+      {
+       "path": "voices/af_aoede.pt",
+       "sha256": "c03bd1a4c3716c2d8eaa3d50022f62d5c31cfbd6e15933a00b17fefe13841cc4",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_aoede.pt"
+      },
+      {
+       "path": "voices/af_bella.pt",
+       "sha256": "8cb64e02fcc8de0327a8e13817e49c76c945ecf0052ceac97d3081480e8e48d6",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_bella.pt"
+      },
+      {
+       "path": "voices/af_heart.pt",
+       "sha256": "0ab5709b8ffab19bfd849cd11d98f75b60af7733253ad0d67b12382a102cb4ff",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_heart.pt"
+      },
+      {
+       "path": "voices/af_jessica.pt",
+       "sha256": "cdfdccb8cc975aa34ee6b89642963b0064237675de0e41a30ae64cc958dd4e87",
+       "size": 523435,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_jessica.pt"
+      },
+      {
+       "path": "voices/af_kore.pt",
+       "sha256": "8bfbc512321c3db49dff984ac675fa5ac7eaed5a96cc31104d3a9080e179d69d",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_kore.pt"
+      },
+      {
+       "path": "voices/af_nicole.pt",
+       "sha256": "c5561808bcf5250fe8c5f5de32caf2d94f27e57e95befdb098c5c85991d4c5da",
+       "size": 523430,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_nicole.pt"
+      },
+      {
+       "path": "voices/af_nova.pt",
+       "sha256": "e0233676ddc21908c37a1f102f6b88a59e4e5c1bd764983616eb9eda629dbcd2",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_nova.pt"
+      },
+      {
+       "path": "voices/af_river.pt",
+       "sha256": "e149459bd9c084416b74756b9bd3418256a8b839088abb07d463730c369dab8f",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_river.pt"
+      },
+      {
+       "path": "voices/af_sarah.pt",
+       "sha256": "49bd364ea3be9eb3e9685e8f9a15448c4883112a7c0ff7ab139fa4088b08cef9",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_sarah.pt"
+      },
+      {
+       "path": "voices/af_sky.pt",
+       "sha256": "c799548aed06e0cb0d655a85a01b48e7f10484d71663f9a3045a5b9362e8512c",
+       "size": 523351,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_sky.pt"
+      },
+      {
+       "path": "voices/am_adam.pt",
+       "sha256": "ced7e284aba12472891be1da3ab34db84cc05cc02b5889535796dbf2d8b0cb34",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_adam.pt"
+      },
+      {
+       "path": "voices/am_echo.pt",
+       "sha256": "8bcfdc852bc985fb45c396c561e571ffb9183930071f962f1b50df5c97b161e8",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_echo.pt"
+      },
+      {
+       "path": "voices/am_eric.pt",
+       "sha256": "ada66f0eefff34ec921b1d7474d7ac8bec00cd863c170f1c534916e9b8212aae",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_eric.pt"
+      },
+      {
+       "path": "voices/am_fenrir.pt",
+       "sha256": "98e507eca1db08230ae3b6232d59c10aec9630022d19accac4f5d12fcec3c37a",
+       "size": 523430,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_fenrir.pt"
+      },
+      {
+       "path": "voices/am_liam.pt",
+       "sha256": "c82550757ddb31308b97f30040dda8c2d609a9e2de6135848d0a948368138518",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_liam.pt"
+      },
+      {
+       "path": "voices/am_michael.pt",
+       "sha256": "9a443b79a4b22489a5b0ab7c651a0bcd1a30bef675c28333f06971abbd47bd37",
+       "size": 523435,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_michael.pt"
+      },
+      {
+       "path": "voices/am_onyx.pt",
+       "sha256": "e8452be16cd0f6da7b4579eaf7b1e4506e92524882053d86d72b96b9a7fed584",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_onyx.pt"
+      },
+      {
+       "path": "voices/am_puck.pt",
+       "sha256": "dd1d8973f4ce4b7d8ae407c77a435f485dabc052081b80ea75c4f30b84f36223",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_puck.pt"
+      },
+      {
+       "path": "voices/am_santa.pt",
+       "sha256": "7f2f7582fa2b1f160e90aafe6d0b442a685e773608b6667e545d743b073e97a7",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_santa.pt"
+      },
+      {
+       "path": "voices/bf_alice.pt",
+       "sha256": "d292651b6af6c0d81705c2580dcb4463fccc0ff7b8d618a471dbb4e45655b3f3",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bf_alice.pt"
+      },
+      {
+       "path": "voices/bf_emma.pt",
+       "sha256": "d0a423deabf4a52b4f49318c51742c54e21bb89bbbe9a12141e7758ddb5da701",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bf_emma.pt"
+      },
+      {
+       "path": "voices/bf_isabella.pt",
+       "sha256": "cdd4c37003805104d1d08fb1e05855c8fb2c68de24ca6e71f264a30aaa59eefd",
+       "size": 523440,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bf_isabella.pt"
+      },
+      {
+       "path": "voices/bf_lily.pt",
+       "sha256": "6e09c2e481e2d53004d7e5ae7d3a325369e130a6f45c35a6002de75084be9285",
+       "size": 523420,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bf_lily.pt"
+      },
+      {
+       "path": "voices/bm_daniel.pt",
+       "sha256": "fc3fce4e9c12ed4dbc8fa9680cfe51ee190a96444ce7c3ad647549a30823fc5d",
+       "size": 523430,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bm_daniel.pt"
+      },
+      {
+       "path": "voices/bm_fable.pt",
+       "sha256": "d44935f3135257a9064df99f007fc1342ff1aa767552b4a4fa4c3b2e6e59079c",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bm_fable.pt"
+      },
+      {
+       "path": "voices/bm_george.pt",
+       "sha256": "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b",
+       "size": 523430,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bm_george.pt"
+      },
+      {
+       "path": "voices/bm_lewis.pt",
+       "sha256": "b5204750dcba01029d2ac9cec17aec3b20a6d64073c579d694a23cb40effbd0e",
+       "size": 523425,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bm_lewis.pt"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "kokoro",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 342,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 342,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": [
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_alloy",
+     "language": "",
+     "name": "af_alloy",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_aoede",
+     "language": "",
+     "name": "af_aoede",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_bella",
+     "language": "",
+     "name": "af_bella",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_heart",
+     "language": "",
+     "name": "af_heart",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_jessica",
+     "language": "",
+     "name": "af_jessica",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_kore",
+     "language": "",
+     "name": "af_kore",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_nicole",
+     "language": "",
+     "name": "af_nicole",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_nova",
+     "language": "",
+     "name": "af_nova",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_river",
+     "language": "",
+     "name": "af_river",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_sarah",
+     "language": "",
+     "name": "af_sarah",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "af_sky",
+     "language": "",
+     "name": "af_sky",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "am_adam",
+     "language": "",
+     "name": "am_adam",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "am_echo",
+     "language": "",
+     "name": "am_echo",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "am_eric",
+     "language": "",
+     "name": "am_eric",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "am_fenrir",
+     "language": "",
+     "name": "am_fenrir",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "am_liam",
+     "language": "",
+     "name": "am_liam",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "am_michael",
+     "language": "",
+     "name": "am_michael",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "am_onyx",
+     "language": "",
+     "name": "am_onyx",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "am_puck",
+     "language": "",
+     "name": "am_puck",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "am_santa",
+     "language": "",
+     "name": "am_santa",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "bf_alice",
+     "language": "",
+     "name": "bf_alice",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "bf_emma",
+     "language": "",
+     "name": "bf_emma",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "bf_isabella",
+     "language": "",
+     "name": "bf_isabella",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "bf_lily",
+     "language": "",
+     "name": "bf_lily",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "bm_daniel",
+     "language": "",
+     "name": "bm_daniel",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "bm_fable",
+     "language": "",
+     "name": "bm_fable",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "bm_george",
+     "language": "",
+     "name": "bm_george",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "",
+     "id": "bm_lewis",
+     "language": "",
+     "name": "bm_lewis",
+     "type": "VoiceSpec"
+    }
+   ]
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "VieNeu-TTS",
+   "id": "vieneu-tts-v3-turbo",
+   "kind": "tts",
+   "language": "vi",
+   "licence": "Apache-2.0",
+   "name": "VieNeu-TTS v3 Turbo \u00b7 25 Vietnamese voices",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "onnx_update/config.json",
+       "sha256": "17d89d414ee302a82db7b330bf57b4cdf8541569392119c81f552178cafcb79b",
+       "size": 2152,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/config.json"
+      },
+      {
+       "path": "onnx_update/tokenizer.json",
+       "sha256": "6cc6bcbe380b8c37bd9f2514e37c5dfa3e00e122c6e3125dae5c4afe48e39158",
+       "size": 22320,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/tokenizer.json"
+      },
+      {
+       "path": "onnx_update/vieneu_acoustic_cached.onnx",
+       "sha256": "f631e3387c788c3d8b9a5ac5df94952af5bc4c4d1049ff8a751e76a246fff2d4",
+       "size": 7207223,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_acoustic_cached.onnx"
+      },
+      {
+       "path": "onnx_update/vieneu_backbone_shared.data",
+       "sha256": "c7c072193db33d0542457e2612c7272c44c4279d1cafaf0aa4c379964911db2f",
+       "size": 415319040,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_backbone_shared.data"
+      },
+      {
+       "path": "onnx_update/vieneu_decode_step.onnx",
+       "sha256": "bedc379cea61ea5d616312750d95ad3924e055856662d19187a889a5edc24ceb",
+       "size": 306134,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_decode_step.onnx"
+      },
+      {
+       "path": "onnx_update/vieneu_prefill.onnx",
+       "sha256": "27f8b064f6b57b5448e95d095f1959588c005d614678045c2b97ecccf3b7a0f7",
+       "size": 324499,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_prefill.onnx"
+      },
+      {
+       "path": "onnx_update/vieneu_v3_heads.npz",
+       "sha256": "fb22484baa424bbb775133a6e5f0d00d6299b2b256fbe3312a864b85b9aed01e",
+       "size": 52219622,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_update/vieneu_v3_heads.npz"
+      },
+      {
+       "path": "codec/codec_browser_onnx_meta.json",
+       "sha256": "3e291c883bb7d11ff2fe8e964e3e495519760358859f35c951254c7741592731",
+       "size": 17036,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/codec_browser_onnx_meta.json"
+      },
+      {
+       "path": "codec/moss_audio_tokenizer_decode_full.onnx",
+       "sha256": "0fbbafe3fd4afa2a019af5c5ced204af6e2d1db044fa40f021525d2aee95b4ac",
+       "size": 681902,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_full.onnx"
+      },
+      {
+       "path": "codec/moss_audio_tokenizer_decode_shared.data",
+       "sha256": "e69d52e0f4e84ca27850557ee54face46632d3a5a16c89bd246c7c408466dcad",
+       "size": 44198912,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_shared.data"
+      },
+      {
+       "path": "codec/moss_audio_tokenizer_decode_step.onnx",
+       "sha256": "9527c86a29e1837edec1f74db57d5eeaadb3a715af3382703566460afed25855",
+       "size": 351400,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_step.onnx"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "vieneu",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 1500,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": [
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "pham-tuyen",
+     "language": "vi",
+     "name": "Ph\u1ea1m Tuy\u00ean (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "quynh-anh",
+     "language": "vi",
+     "name": "Qu\u1ef3nh Anh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "minh-duc",
+     "language": "vi",
+     "name": "Minh \u0110\u1ee9c (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "doan-trang",
+     "language": "vi",
+     "name": "\u0110oan Trang (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "truc-ly",
+     "language": "vi",
+     "name": "Tr\u00fac Ly (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "mai-anh",
+     "language": "vi",
+     "name": "Mai Anh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "ngoc-huyen",
+     "language": "vi",
+     "name": "Ng\u1ecdc Huy\u1ec1n (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "hai-dang",
+     "language": "vi",
+     "name": "H\u1ea3i \u0110\u0103ng (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "adam-bua",
+     "language": "vi",
+     "name": "Adam b\u1ef1a (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "ngoc-linh",
+     "language": "vi",
+     "name": "Ng\u1ecdc Linh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "quoc-tuan",
+     "language": "vi",
+     "name": "Qu\u1ed1c Tu\u1ea5n (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "thanh-binh",
+     "language": "vi",
+     "name": "Thanh B\u00ecnh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "thien-minh",
+     "language": "vi",
+     "name": "Thi\u1ec7n Minh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "thien-tam-duc",
+     "language": "vi",
+     "name": "Thi\u1ec1n T\u00e2m \u0110\u1ee9c (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "xuan-vinh",
+     "language": "vi",
+     "name": "Xu\u00e2n V\u0129nh (North)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "ngoc-tran",
+     "language": "vi",
+     "name": "Ng\u1ecdc Tr\u00e2n (Central)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "quang-son",
+     "language": "vi",
+     "name": "Quang S\u01a1n (Central)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "adam",
+     "language": "vi",
+     "name": "Adam (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "duc-tri",
+     "language": "vi",
+     "name": "\u0110\u1ee9c Tr\u00ed (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "kim-thanh",
+     "language": "vi",
+     "name": "Kim Thanh (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "minh-triet",
+     "language": "vi",
+     "name": "Minh Tri\u1ebft (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "my-duyen",
+     "language": "vi",
+     "name": "M\u1ef9 Duy\u00ean (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Male",
+     "id": "thai-son",
+     "language": "vi",
+     "name": "Th\u00e1i S\u01a1n (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "thuc-doan",
+     "language": "vi",
+     "name": "Th\u1ee5c \u0110oan (South)",
+     "type": "VoiceSpec"
+    },
+    {
+     "assets": [],
+     "gender": "Female",
+     "id": "thuy-dung",
+     "language": "vi",
+     "name": "Th\u00f9y Dung (South)",
+     "type": "VoiceSpec"
+    }
+   ]
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "MiniLM",
+   "id": "all-minilm-l6-v2",
+   "kind": "embeddings",
+   "language": "",
+   "licence": "Apache-2.0",
+   "name": "MiniLM",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "tokenizer.json",
+       "sha256": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+       "size": 466247,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/tokenizer.json"
+      },
+      {
+       "path": "onnx/model.onnx",
+       "sha256": "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452",
+       "size": 90405214,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41/onnx/model.onnx"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "sentence_onnx",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 90,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "SDXL Turbo",
+   "id": "sdxl-turbo",
+   "kind": "image",
+   "language": "",
+   "licence": "OpenRAIL++",
+   "name": "SDXL Turbo",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "model_index.json",
+       "sha256": "c3c2f99e3e94b5940bb072f7cf66858ab05d115dc5899b3cb36a7781e91769e0",
+       "size": 685,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/model_index.json"
+      },
+      {
+       "path": "scheduler/scheduler_config.json",
+       "sha256": "13847eb34084bc56e9f8b10f84d2c650cf8cb00016b2530429af0b894d4e1aa2",
+       "size": 459,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/scheduler/scheduler_config.json"
+      },
+      {
+       "path": "text_encoder/config.json",
+       "sha256": "f73737aca344421ae12c5302aad65570218d4911872ac2e656d685a23bee270a",
+       "size": 565,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/text_encoder/config.json"
+      },
+      {
+       "path": "text_encoder/model.fp16.safetensors",
+       "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd",
+       "size": 246144152,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/text_encoder/model.fp16.safetensors"
+      },
+      {
+       "path": "text_encoder_2/config.json",
+       "sha256": "d798a4e0dea19feb3e4f17d311e02507055ce3ee81d015a43123517433f2a7ef",
+       "size": 575,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/text_encoder_2/config.json"
+      },
+      {
+       "path": "text_encoder_2/model.fp16.safetensors",
+       "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4",
+       "size": 1389382176,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/text_encoder_2/model.fp16.safetensors"
+      },
+      {
+       "path": "tokenizer/merges.txt",
+       "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+       "size": 524619,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/tokenizer/merges.txt"
+      },
+      {
+       "path": "tokenizer/special_tokens_map.json",
+       "sha256": "6a757fc443f84ad1def3b893aac3858178f2a1513e3cf97b35ff131b5d88edd5",
+       "size": 586,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/tokenizer/special_tokens_map.json"
+      },
+      {
+       "path": "tokenizer/tokenizer_config.json",
+       "sha256": "7eb36a76a02551ce8583dbee08d062e672997a5fe1db82ebc642d88c7e79cc96",
+       "size": 704,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/tokenizer/tokenizer_config.json"
+      },
+      {
+       "path": "tokenizer/vocab.json",
+       "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+       "size": 1059962,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/tokenizer/vocab.json"
+      },
+      {
+       "path": "tokenizer_2/merges.txt",
+       "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+       "size": 524619,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/tokenizer_2/merges.txt"
+      },
+      {
+       "path": "tokenizer_2/special_tokens_map.json",
+       "sha256": "f118ab3a983206e4f32583448de6bd6aae4ee21869135cef1f5848a753cdaab6",
+       "size": 460,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/tokenizer_2/special_tokens_map.json"
+      },
+      {
+       "path": "tokenizer_2/tokenizer_config.json",
+       "sha256": "516314ccab66918d7cb647480ac27abd3520d14e1e5825aac99f50c851c16071",
+       "size": 855,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/tokenizer_2/tokenizer_config.json"
+      },
+      {
+       "path": "tokenizer_2/vocab.json",
+       "sha256": "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349",
+       "size": 1059962,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/tokenizer_2/vocab.json"
+      },
+      {
+       "path": "unet/config.json",
+       "sha256": "6ae877bd8daca6088f44c6251e07d7e252da53ace0d5895a0c6cbcbd5c132cb4",
+       "size": 1776,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/unet/config.json"
+      },
+      {
+       "path": "unet/diffusion_pytorch_model.fp16.safetensors",
+       "sha256": "48fa46161a745f48d4054df3fe13804ee255486bca893403b60373c188fd1bdb",
+       "size": 5135149760,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/unet/diffusion_pytorch_model.fp16.safetensors"
+      },
+      {
+       "path": "vae/config.json",
+       "sha256": "85a181424a5fd0cc292e44e467be66a5263976eee1baf36d208133f9d49d4269",
+       "size": 607,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/vae/config.json"
+      },
+      {
+       "path": "vae/diffusion_pytorch_model.fp16.safetensors",
+       "sha256": "02ee4bd18e5d16e7fe5fc5b85b4aefa2cba6db28897f674226c9d6ddd2f34f06",
+       "size": 167335342,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/71153311d3dbb46851df1931d3ca6e939de83304/vae/diffusion_pytorch_model.fp16.safetensors"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "diffusers",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 9000,
+        "speed_hint": "too slow on a processor",
+        "type": "ModeFit",
+        "viable": false
+       }
+      ],
+      [
+       "gpu",
+       {
+        "needs_mib": 9000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu",
+      "gpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "PP-OCR",
+   "id": "pp-ocrv6-small",
+   "kind": "ocr",
+   "language": "en",
+   "licence": "Apache-2.0",
+   "name": "PP-OCRv6",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "apple_vision",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 300,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    },
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "detector.onnx",
+       "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+       "size": 9929594,
+       "type": "PinnedAsset",
+       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/det/PP-OCRv6_det_small.onnx"
+      },
+      {
+       "path": "recognizer.onnx",
+       "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+       "size": 21234383,
+       "type": "PinnedAsset",
+       "url": "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv6/rec/PP-OCRv6_rec_small.onnx"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "rapidocr",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 1000,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [],
+   "family": "Silero VAD",
+   "id": "silero-vad",
+   "kind": "vad",
+   "language": "multilingual",
+   "licence": "MIT",
+   "name": "Silero VAD",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "silero_vad.onnx",
+       "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+       "size": 2204103,
+       "type": "PinnedAsset",
+       "url": "https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "silero",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 100,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "*",
+       "os": "*",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  }
+ ],
+ "plans": {
+  "apple_vision": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 11,
+      "engine": "apple_vision",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "diffusers": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 2600,
+      "engine": "diffusers",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 3200,
+      "engine": "diffusers",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 2600,
+      "engine": "diffusers",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 2600,
+      "engine": "diffusers",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 3200,
+      "engine": "diffusers",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 2600,
+      "engine": "diffusers",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 3200,
+      "engine": "diffusers",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  },
+  "faster_whisper": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 60,
+      "engine": "faster_whisper",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 60,
+      "engine": "faster_whisper",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     },
+     {
+      "sha256": "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142",
+      "type": "GpuLibsRequirement",
+      "url": "https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
+      "version": "12.8",
+      "wheel_bytes": 594346921
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 60,
+      "engine": "faster_whisper",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 60,
+      "engine": "faster_whisper",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 60,
+      "engine": "faster_whisper",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 60,
+      "engine": "faster_whisper",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     },
+     {
+      "sha256": "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af",
+      "type": "GpuLibsRequirement",
+      "url": "https://files.pythonhosted.org/packages/70/61/7d7b3c70186fb651d0fbd35b01dbfc8e755f69fd58f817f3d0f642df20c3/nvidia_cublas_cu12-12.8.4.1-py3-none-win_amd64.whl",
+      "version": "12.8",
+      "wheel_bytes": 567544208
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  },
+  "kokoro": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 900,
+      "engine": "kokoro",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 2400,
+      "engine": "kokoro",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 900,
+      "engine": "kokoro",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 900,
+      "engine": "kokoro",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 2400,
+      "engine": "kokoro",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 900,
+      "engine": "kokoro",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 2400,
+      "engine": "kokoro",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  },
+  "llamacpp": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "archive_bytes": 23770604,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-x64.tar.gz"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [
+     {
+      "archive_bytes": 229754183,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "894a5a682bf6dd95782b2f3225da8eb042ec99dc1d934b0d6d8ac1088a2b9ef9",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-cuda-12.8-x64.tar.gz"
+     },
+     {
+      "sha256": "8ac4e771d5a348c551b2a426eda6193c19aa630236b418086020df5ba9667142",
+      "type": "GpuLibsRequirement",
+      "url": "https://files.pythonhosted.org/packages/dc/61/e24b560ab2e2eaeb3c839129175fb330dfcfc29e5203196e5541a4c44682/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
+      "version": "12.8",
+      "wheel_bytes": 594346921
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "archive_bytes": 23770604,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-x64.tar.gz"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "archive_bytes": 17066377,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-macos-arm64.tar.gz"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [
+     {
+      "archive_bytes": 17066377,
+      "binary_path": "llama-b12977/llama-server",
+      "sha256": "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-macos-arm64.tar.gz"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "archive_bytes": 25598865,
+      "binary_path": "llama-server.exe",
+      "sha256": "1c61e1b217253870cd32b1f8b066c8d9873776b30a3f26720f33468361dd78f8",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cpu-x64.zip"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [
+     {
+      "archive_bytes": 375547503,
+      "binary_path": "llama-server.exe",
+      "sha256": "0a95aeee1a1289fb88b982f40885d9a404a5d924d127c8f8b75e6242a24a9591",
+      "type": "BinaryRequirement",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cuda-12.4-x64.zip"
+     },
+     {
+      "sha256": "47e9b82132fa8d2b4944e708049229601448aaad7e6f296f630f2d1a32de35af",
+      "type": "GpuLibsRequirement",
+      "url": "https://files.pythonhosted.org/packages/70/61/7d7b3c70186fb651d0fbd35b01dbfc8e755f69fd58f817f3d0f642df20c3/nvidia_cublas_cu12-12.8.4.1-py3-none-win_amd64.whl",
+      "version": "12.8",
+      "wheel_bytes": 567544208
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  },
+  "mlx": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 180,
+      "engine": "mlx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "mlx_whisper": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 130,
+      "engine": "mlx_whisper",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "nemo": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 3600,
+      "engine": "nemo",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "parakeet_mlx": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 120,
+      "engine": "parakeet_mlx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "piper": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 50,
+      "engine": "piper",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 50,
+      "engine": "piper",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 50,
+      "engine": "piper",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 50,
+      "engine": "piper",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "rapidocr": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 110,
+      "engine": "rapidocr",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 110,
+      "engine": "rapidocr",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 110,
+      "engine": "rapidocr",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 110,
+      "engine": "rapidocr",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "sentence_onnx": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "sentence_onnx",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "sherpa_onnx": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 50,
+      "engine": "sherpa_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "silero": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "silero",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "silero",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 30,
+      "engine": "silero",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 30,
+      "engine": "silero",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "vieneu": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 100,
+      "engine": "vieneu",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 100,
+      "engine": "vieneu",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 100,
+      "engine": "vieneu",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 100,
+      "engine": "vieneu",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "vllm": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cuda",
+      "arch": "x86_64",
+      "download_mib": 4200,
+      "engine": "vllm",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "vllm_metal": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       13
+      ],
+      "minimum": [
+       3,
+       12
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "metal",
+      "arch": "arm64",
+      "download_mib": 520,
+      "engine": "vllm_metal",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "wav2vec2_onnx": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 60,
+      "engine": "wav2vec2_onnx",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  }
+ },
+ "python": {
+  "3.12/linux/arm64": {
+   "path": "cpython-3.12.16+20261201-aarch64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "e1ce94941e27f99e4cdbabdfe5e82d05a35b76afbae977b8531d4afcd35b2566",
+   "size": 53297029,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz"
+  },
+  "3.12/linux/x86_64": {
+   "path": "cpython-3.12.16+20261201-x86_64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "ed82eead6b80ced86c75b6c7ecaa204e2dc4cb5b780eea0475f68414595afe55",
+   "size": 68214832,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz"
+  },
+  "3.12/macos/arm64": {
+   "path": "cpython-3.12.16+20261201-aarch64-apple-darwin-install_only.tar.gz",
+   "sha256": "0e261d16dc690890b864c7e4895dd353b2b90d53177822ad3c16c5949e1417c2",
+   "size": 25406868,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-apple-darwin-install_only.tar.gz"
+  },
+  "3.12/macos/x86_64": {
+   "path": "cpython-3.12.16+20261201-x86_64-apple-darwin-install_only.tar.gz",
+   "sha256": "5f511089f588c511ed3c26bbbc1de5047dcbead229d2a715160f4dd159c0180e",
+   "size": 25125251,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-apple-darwin-install_only.tar.gz"
+  },
+  "3.12/windows/x86_64": {
+   "path": "cpython-3.12.16+20261201-x86_64-pc-windows-msvc-install_only.tar.gz",
+   "sha256": "67d952ecde2c1e0b8d1ccc2912944e44399a7b6d67e5d23184d63c8ae6e8f4fa",
+   "size": 47528372,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+  },
+  "3.13/linux/arm64": {
+   "path": "cpython-3.13.18+20261201-aarch64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "2607b2f0e8ba0147d54cd84ae1f046d5acaadf3f0450322fac9e03b35e87d283",
+   "size": 59088217,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz"
+  },
+  "3.13/linux/x86_64": {
+   "path": "cpython-3.13.18+20261201-x86_64-unknown-linux-gnu-install_only.tar.gz",
+   "sha256": "74476ed07c13f985dec8d55715c71154c1b2e88c9bcd0ef3c3ed39e8e14fef0c",
+   "size": 77344379,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz"
+  },
+  "3.13/macos/arm64": {
+   "path": "cpython-3.13.18+20261201-aarch64-apple-darwin-install_only.tar.gz",
+   "sha256": "2b0c3a141c5af9ea19383ecfc42fd52158e9ef74cfdaf5a18050534436bf27b1",
+   "size": 25660261,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz"
+  },
+  "3.13/macos/x86_64": {
+   "path": "cpython-3.13.18+20261201-x86_64-apple-darwin-install_only.tar.gz",
+   "sha256": "2ed9f2af4634f6bf424ef4b0f931a8df5fca11c5f2bf102f1663b7c10dc5b423",
+   "size": 25390122,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-apple-darwin-install_only.tar.gz"
+  },
+  "3.13/windows/x86_64": {
+   "path": "cpython-3.13.18+20261201-x86_64-pc-windows-msvc-install_only.tar.gz",
+   "sha256": "f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10",
+   "size": 48616498,
+   "type": "PinnedAsset",
+   "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+  },
+  "versions": [
+   "3.13.18",
+   "3.12.16"
+  ]
+ }
+}

@@ -19,29 +19,31 @@ import httpx
 import trustme
 
 import omnia_infer
+from omnia_infer.bootstrap.commands.node.agent.command import AgentCommand
+from omnia_infer.bootstrap.listener import SideListener
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.core.home import HomeLayout
-from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.devices import MachineProbe
-from omnia_infer.devices.machine import Environment
-from omnia_infer.inference.agents.coordinator import (
+from omnia_infer.coordinator.agents import (
     AgentDirectory,
     AgentSpec,
     NodeRoutes,
     NodeTerms,
     RemoteAgent,
 )
-from omnia_infer.inference.agents.protocol import AGENT_WIRE, SECRET_ENV
-from omnia_infer.inference.engines import EngineEnv, HostPaths, ServedModel
-from omnia_infer.inference.install.state import InstallRecord, ModelLibrary
-from omnia_infer.inference.serving import ModelManager
-from omnia_infer.inference.serving.replicas.pool import WorkerPool
-from omnia_infer.server.api.agent_app import AgentApp
-from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
-from omnia_infer.server.bootstrap.listener import SideListener
-from omnia_infer.server.services.agent_control import AgentControl, NodeTokens
-from omnia_infer.server.services.tenancy.tokens import TokenStore
-from tests.fakes.engine import FakeEngine
+from omnia_infer.coordinator.agents.listener.app import AgentApp
+from omnia_infer.coordinator.agents.listener.control import AgentControl, NodeTokens
+from omnia_infer.coordinator.model_manager import ModelManager
+from omnia_infer.coordinator.replicas.pool import ReplicaPool
+from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE, SECRET_ENV
+from omnia_infer.core.contracts.engine.launch import HostPaths
+from omnia_infer.core.devices import MachineProbe
+from omnia_infer.core.devices.compatibility.environment import Environment
+from omnia_infer.core.home import HomeLayout
+from omnia_infer.core.home.tokens import TokenStore
+from omnia_infer.core.process.base import ProcessTree
+from omnia_infer.engines.launch import EngineEnv, ServedModel
+from omnia_infer.library.install.state import InstallRecord, ModelLibrary
+from tests.fakes.asking import to_model
+from tests.fakes.engine import FakeEngine, fake_engine
 from tests.fakes.fault_proxy import FaultProxy
 from tests.helpers import fixed_port, gpu, until
 
@@ -109,7 +111,9 @@ class NodeCluster:
         self.tokens = TokenStore(self.gateway.node_tokens_file)
         # Bound at start() and again after restart_coordinator(): outside the ephemeral range.
         self.port = fixed_port()
-        from omnia_infer.devices import probes as _probes  # noqa: F401 - as Container does
+        from omnia_infer.core.devices.base import device_probes
+
+        device_probes()
 
         self.platform = Environment.from_report(MachineProbe().report()).platform.family
         self.nodes = {name: Node(name, folder / name, models)
@@ -124,10 +128,17 @@ class NodeCluster:
         self._coordinator()
         self.manager = ModelManager({}, max_gpus=max_gpus,
                                     load_wait_seconds=self.load_wait_seconds,
-                                    agent_factory=lambda workers: RemoteAgent(
-                                        self.directory, slices=("nvidia",), workers=workers,
+                                    agent_factory=lambda replicas: RemoteAgent(
+                                        self.directory, slices=("nvidia",), processes=replicas,
                                         agent_id="remote"))
-        self.directory.on_lost(lambda _name: self.manager.revive())
+        self.directory.on_lost(self._lost)
+
+        #: The engines of nodes that were lost: nobody else ends those of a killed agent.
+        self.left: set[int] = set()
+
+    def _lost(self, name: str) -> None:
+        self.left.update(self.directory.session(name).pids())
+        self.manager.revive()
 
     def _coordinator(self) -> None:
         """A directory and the TLS listener the nodes dial (again, after a restart)."""
@@ -187,7 +198,7 @@ class NodeCluster:
         self._coordinator()
         # The same manager (the gateway's pools) over the new directory.
         self.manager.agent.directory = self.directory
-        self.directory.on_lost(lambda _name: self.manager.revive())
+        self.directory.on_lost(self._lost)
         await self.listener.start()
         self.directory.start()
 
@@ -208,7 +219,7 @@ class NodeCluster:
             for proxy in (node.control, node.data):
                 if proxy is not None:
                     await proxy.stop()
-        ProcessTree.for_platform().end_orphans(orphans)
+        ProcessTree.for_platform().end_orphans([*orphans, *filter(fake_engine, self.left)])
         await self.listener.stop()
         await self.directory.stop()
         self.print_logs()
@@ -222,7 +233,7 @@ class NodeCluster:
 
     # --- models and requests --------------------------------------------------------------------
     def model(self, model_id: str, mib: int = 16000, *, max_concurrency: int = 2,
-              tokens: int = 8, delay: float = 0.0, max_replicas: int = 1) -> WorkerPool:
+              tokens: int = 8, delay: float = 0.0, max_replicas: int = 1) -> ReplicaPool:
         """A text model on the nodes' GPUs whose replicas are fake engines answering ``tokens``
         tokens, ``delay`` seconds apart."""
         served = ServedModel(id=model_id, kind="text", mode="gpu", required_mib=mib)
@@ -232,7 +243,7 @@ class NodeCluster:
         def launch(port, device, offload):
             return engine.launch(served, device, env, port)
 
-        pool = WorkerPool(model_id, mib, self.folder / "logs", launch_factory=launch,
+        pool = ReplicaPool(model_id, mib, launch_factory=launch,
                           max_concurrency=max_concurrency, max_replicas=max_replicas,
                           resend_unsent=True)
         pool.resend_pause_seconds = 0.05
@@ -245,15 +256,15 @@ class NodeCluster:
                            **({"max_tokens": max_tokens} if max_tokens else {})}).encode()
 
     async def chat(self, model_id: str, max_tokens: Optional[int] = None) -> str:
-        response, _worker = await self.manager.forward(
-            ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
+        response, _replica = await to_model(
+            self.manager, ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
             self._body(model_id, max_tokens=max_tokens), {"content-type": "application/json"})
         assert response.status_code == 200, response.text
         return response.json()["choices"][0]["message"]["content"]
 
     async def stream(self, model_id: str, max_tokens: Optional[int] = None):
-        """A streamed chat: ``(response, worker)``, its body still to read."""
-        return await self.manager.forward(
-            ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
+        """A streamed chat: ``(response, replica)``, its body still to read."""
+        return await to_model(
+            self.manager, ModelRef(model_id, Mode.GPU), "POST", "/v1/chat/completions",
             self._body(model_id, stream=True, max_tokens=max_tokens),
             {"content-type": "application/json"})

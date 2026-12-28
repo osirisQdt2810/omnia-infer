@@ -1,24 +1,23 @@
 """The gateway's overhead rig (architecture §6.13): ``python -m tests.fakes.overhead``.
 
-It serves the gateway's ``/v1`` surface (the chat router, the inference service and the
-telemetry middleware, over a uvicorn socket) with one model whose replicas are ``omnia-infer
-fake-engine`` processes, then runs ``omnia-infer bench --baseline-url`` as a subprocess: the
-same plan straight to an engine, then through the gateway. It prints one JSON line: what the
-gateway adds (bench's ``overhead`` line, both summaries) and the gateway's CPU seconds per
-1000 requests (this process's ``time.process_time()`` over the gateway's run alone; bench is
-another process). With ``--replicas`` above 1 the pool has a routing profile, so every request
-is routed. The same file runs on 0.14 (its pools take a router) and on 0.15 (a profile), so
-the two can be compared on one machine. With ``--tenants N`` (0.16) tenancy is on: requests are
-spread over N tenants, round robin, each admitted through the in-process quota gate into fair
-waiting rooms. With ``--kv`` (0.17) the fake engines keep a prefix cache that publishes vLLM's
-KV events, relayed in process into the router's index, so every request with a full chunk of
-prompt (``--prompt-chars``) is tokenised by an engine first: the line adds that call's p50 and
-p99, and the rate at which KV events are keyed and applied to an index. With ``--kv-local``
-(0.19, D31) the gateway tokenises the prompts itself, in its tokenizer lanes, with the files in
+It serves the gateway's ``/v1`` surface (the chat router, the inference service and the telemetry
+middleware, over a uvicorn socket) with one model whose replicas are ``omnia-infer fake-engine``
+processes, then runs ``omnia-infer bench --baseline-url`` as a subprocess: the same plan straight
+to an engine, then through the gateway. It prints one JSON line: what the gateway adds (bench's
+``overhead`` line, both summaries) and the gateway's CPU seconds per 1000 requests (this process's
+``time.process_time()`` over the gateway's run alone; bench is another process). With
+``--replicas`` above 1 the pool has a routing profile, so every request is routed. To compare two
+versions, run each one's own rig, turn by turn. With ``--tenants N`` (0.16) tenancy is on:
+requests are spread over N tenants, round robin, each admitted through the in-process quota gate
+into fair waiting rooms. With ``--kv`` (0.17) the fake engines keep a prefix cache that publishes
+vLLM's KV events, relayed in process into the router's index, so every request with a full chunk
+of prompt (``--prompt-chars``) is tokenised by an engine first: the line adds that call's p50 and
+p99, and the rate at which KV events are keyed and applied to an index. With ``--kv-local`` (0.19,
+D31) the gateway tokenises the prompts itself, in its tokenizer lanes, with the files in
 ``--tokenizer-dir`` (else a synthetic byte-level tokenizer built for the run), and the engines
-tokenise with the same files: the line adds each lane round trip's p50 and p99, for a prompt
-found in the lane's PrefixStore (``hit``) and for one encoded (``miss``), and the lanes'
-answers by status. ``--bench-args`` passes more arguments to bench (its shared-prefix workload).
+tokenise with the same files: the line adds each lane round trip's p50 and p99, for a prompt found
+in the lane's PrefixStore (``hit``) and for one encoded (``miss``), and the lanes' answers by
+status. ``--bench-args`` passes more arguments to bench (its shared-prefix workload).
 """
 
 from __future__ import annotations
@@ -34,10 +33,9 @@ import tempfile
 import time
 from pathlib import Path
 
-
-class _RunningGroup:
-    def poll(self):
-        return None
+from tests.fakes.asking import way
+from tests.fakes.managers import local_manager
+from tests.fakes.runs import serves
 
 
 class _Tenants:
@@ -75,20 +73,14 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def _pool(model: str, replicas: int, concurrency: int, logs: Path, tenants: int = 0):
+def _pool(model: str, replicas: int, concurrency: int, tenants: int = 0):
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
     from omnia_infer.core.home.tables import RoutingSettings
-    from omnia_infer.inference.serving import WorkerPool
 
     kwargs = {"fair_queues": True} if tenants else {}
     if replicas > 1:
-        try:  # 0.15: a profile
-            WorkerPool(model, 0, logs, launch_factory=None, routing=RoutingSettings())
-            kwargs["routing"] = RoutingSettings()
-        except TypeError:  # 0.14: a router
-            from omnia_infer.inference.serving.routing import Router
-
-            kwargs["router"] = Router.from_settings(RoutingSettings(), model=model)
-    return WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None,
+        kwargs["routing"] = RoutingSettings()
+    return ReplicaPool(model, 0, launch_factory=lambda port, device, offload: None,
                       max_replicas=replicas, max_concurrency=concurrency, **kwargs)
 
 
@@ -106,15 +98,16 @@ async def _wait_for(port: int) -> None:
 async def run(args: argparse.Namespace) -> dict:
     from fastapi import FastAPI
 
+    from omnia_infer.bootstrap.listener import SideListener
     from omnia_infer.client.schemas.values import Mode, ModelRef
+    from omnia_infer.coordinator.metrics import ServingMetrics
+    from omnia_infer.coordinator.replicas.replica import Replica
+    from omnia_infer.coordinator.replicas.request_queue import RequestQueue
+    from omnia_infer.core.devices.probes.cpu.probe import CpuProbe
     from omnia_infer.core.telemetry import MetricRegistry
-    from omnia_infer.devices.probes.cpu import CpuProbe
-    from omnia_infer.inference.serving import ModelManager, RequestQueue, ServingMetrics, Worker
-    from omnia_infer.server.api.routes.openai.chat import ChatRouter
-    from omnia_infer.server.api.telemetry import RouteLabel, TelemetryMiddleware
-    from omnia_infer.server.bootstrap.listener import SideListener
-    from omnia_infer.server.services.inference import InferenceService, ModelResolver
-    from omnia_infer.server.services.metrics import GatewayMetrics
+    from omnia_infer.gateway.api.openai.language.chat import ChatRouter
+    from omnia_infer.gateway.api.telemetry import RouteLabel, TelemetryMiddleware
+    from omnia_infer.gateway.metrics import GatewayMetrics
 
     model = "fake"
     ports = [_free_port() for _ in range(args.replicas)]
@@ -133,19 +126,17 @@ async def run(args: argparse.Namespace) -> dict:
     try:
         for port in ports:
             await _wait_for(port)
-        logs = Path(tempfile.mkdtemp(prefix="overhead-"))
         registry = MetricRegistry()
-        manager = ModelManager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
-        pool = _pool(model, args.replicas, args.concurrency, logs, args.tenants)
+        manager = local_manager({"cpu": CpuProbe()}, metrics=ServingMetrics(registry))
+        pool = _pool(model, args.replicas, args.concurrency, args.tenants)
         for port in ports:
-            if args.tenants:  # 0.16: the pool wires its own replica (a stream frees its slot)
-                worker, _queue = pool._new_replica()
-                worker.port = port
+            if args.tenants:  # the pool wires its own replica: a stream frees its slot
+                replica, _queue = pool._new_replica()
             else:
-                worker = Worker(model, lambda port, device, offload: None, port, logs)
-                pool._workers.append(worker)
+                replica = Replica(model, lambda port, device, offload: None)
+                pool._replicas.append(replica)
                 pool._queues.append(RequestQueue(max_concurrency=args.concurrency))
-            worker._group = _RunningGroup()
+            serves(replica, port)
         ref = ModelRef(model, Mode.CPU)
         manager.register(ref, "text", pool, "cpu", "fake-engine")
         if args.kv:
@@ -156,18 +147,16 @@ async def run(args: argparse.Namespace) -> dict:
         installed, gateway = _OneModel(ref), GatewayMetrics(registry, "overhead")
         tenancy, telemetry = {}, {}
         if args.tenants:
-            from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
-            from omnia_infer.inference.serving.ledger import QuotaLedger
-            from omnia_infer.inference.serving.quota import QuotaGate
-            from omnia_infer.server.services.tenancy import TenantMetrics
+            from omnia_infer.coordinator.quota.ledger import QuotaLedger
+            from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
+            from omnia_infer.gateway.quota.gate import QuotaGate
+            from omnia_infer.gateway.quota.metrics import TenantMetrics
 
             gate = QuotaGate(QuotaLedger(TenancySettings(TenantPolicy())))
             tenancy = {"quota": gate, "tenant_metrics": TenantMetrics(registry, gate)}
             telemetry = {"tenants": tenancy["tenant_metrics"]}
         app = FastAPI()
-        app.include_router(ChatRouter(_inference(InferenceService, manager,
-                                                 ModelResolver(installed), installed, gateway,
-                                                 tenancy)).router())
+        app.include_router(ChatRouter(way(manager, installed, gateway, **tenancy)).router())
         if args.tenants:
             app.add_middleware(_Tenants, count=args.tenants)
         app.add_middleware(TelemetryMiddleware, metrics=gateway, routes=RouteLabel(app),
@@ -229,26 +218,18 @@ async def run(args: argparse.Namespace) -> dict:
             await engine.wait()
 
 
-def _inference(service, manager, resolver, installed, gateway, tenancy: dict):
-    """The inference service, built as this version's takes it: 0.18 resolves and ensures
-    through its resolver alone; up to 0.17 it took the installed models too."""
-    try:
-        return service(manager, resolver, gateway, **tenancy)
-    except TypeError:
-        return service(manager, resolver, installed, gateway, **tenancy)
-
-
 def _kv(pool, kv_ports: list[int], tokenize: list[float]) -> None:
     """0.17: each replica's launch says where its engine publishes KV events and tokenises;
     every tokenize call of the pool is timed into ``tokenize``."""
-    from omnia_infer.devices import Device
-    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
-    from omnia_infer.inference.serving.prompts.engine import EngineTokenizer
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
+    from omnia_infer.core.contracts.kv.source import EngineKvEvents
+    from omnia_infer.core.devices import Device
+    from omnia_infer.router.prompts.engine import EngineTokenizer
 
-    for index, (worker, port) in enumerate(zip(pool.workers, kv_ports, strict=True)):
-        worker.launch_spec = WorkerLaunch(("fake-engine",), kv_events=EngineKvEvents(
+    for index, (replica, port) in enumerate(zip(pool.replicas, kv_ports, strict=True)):
+        replica.launch_spec = WorkerLaunch(("fake-engine",), kv_events=EngineKvEvents(
             f"tcp://127.0.0.1:{port}", "vllm", "", "/tokenize"))
-        worker._device = Device(backend="cpu", index=index, name="cpu", memory_total_mib=0)
+        replica._device = Device(backend="cpu", index=index, name="cpu", memory_total_mib=0)
     asked = EngineTokenizer._ask
 
     async def timed(self, *args):
@@ -273,7 +254,7 @@ def _tokenizer_dir(args: argparse.Namespace) -> str:
 def _local(pool, model: str, directory: str, laned: dict):
     """0.19: ``pool``'s prompts keyed in this process's tokenizer lanes, each lane round trip
     timed into ``laned[status]`` (``ok`` split into ``hit`` and ``miss``)."""
-    from omnia_infer.inference.serving.prompts import (
+    from omnia_infer.router.prompts import (
         EngineTokenizer,
         PromptKeyer,
         TokenizerFiles,
@@ -312,9 +293,10 @@ def _ingest_rate(blocks: int = 50_000) -> float:
     run's stored blocks in batches of 64, then removed (§6.13's trigger: 50 000 a second)."""
     import hashlib
 
-    from omnia_infer.inference.agents.kv_relay import KvKeyer
-    from omnia_infer.inference.engines.kv import BlockKeys, StoredBlocks
-    from omnia_infer.inference.serving.routing import KvBlockIndex
+    from omnia_infer.agent.kv.batches import StoredBlocks
+    from omnia_infer.agent.kv.relay import KvKeyer
+    from omnia_infer.core.contracts.kv.keys import BlockKeys
+    from omnia_infer.router import KvBlockIndex
 
     keyer, index = KvKeyer("m"), KvBlockIndex()
     index.reset("r/1", 16)

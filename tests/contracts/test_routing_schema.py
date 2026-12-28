@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.inference.serving.routing.table import ROUTING_WIRE
+from omnia_infer.core.contracts.routing.routes import ROUTING_WIRE
 from tests.contracts.descriptor import DescriptorCheck
 
 CHECK = DescriptorCheck(ROUTING_WIRE, "contracts/omnia/routing/v1/routing.descriptor.json",

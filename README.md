@@ -12,6 +12,8 @@ your notes and recordings only go to machines you chose.
 - **Text, speech and images.** Definitions, examples and translations from a text model; spoken
   answers turned into text, with each word's timing and how sure the model is of it, from a
   speech model (Whisper); pictures for your cards from an image model.
+- **Texts read aloud.** English in 54 voices (Kokoro) and Vietnamese in 25, from the North, the
+  Centre and the South (VieNeu-TTS), on the processor alone (`/v1/audio/speech`).
 - **Text off a page.** A scanned book page, a photo of one or a page of a PDF comes back as its
   text in reading order, columns and paragraphs kept, with where each word stands on the page
   (`/v1/ocr`); on a Mac it is read by macOS's own text recognition.
@@ -67,10 +69,10 @@ use the admin API (`/admin/*`, its contract in [docs/openapi.json](docs/openapi.
 |---|---|
 | `configs/` | Ready-made `[[models]]` blocks for models of your own ([change or add models](docs/guidance/models.md#a-model-of-your-own)) |
 | `scripts/` | Install and run (`scripts/server/`), and the repository's build, release and CI tools |
-| `native/`, `extensions/` | The native pieces (the Go gateway worker, the Rust KV keys) and our wheels (the kernels, the engines' extensions) |
+| `native/`, `extensions/` | The native pieces (the Go gateway worker, the Rust KV keys), and our code inside other engines (faster kernels for MLX) |
 | `deploy/` | Run it as a background service, and publish it over HTTPS |
-| `docs/` | The guides above, and the API contract (`openapi.json`) |
-| `src/`, `tests/` | The server, its Python client and their tests; how the code is laid out is in [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) |
+| `docs/` | The guides above, [how it works](docs/architecture.md#the-flow), and the API contract (`openapi.json`) |
+| `src/`, `tests/` | The server, its Python client and their tests: one folder for each station on the way of a request; the whole tree, and how to add a model or an engine, is in [CONTRIBUTING.md](CONTRIBUTING.md#code-layout) |
 
 ## The Python client
 

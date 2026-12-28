@@ -14,7 +14,7 @@ from scripts.ci.native.descriptor import Descriptor, DescriptorError
 
 class ModuleCatalog:
     #: Where descriptors live, relative to the repository.
-    GLOBS: ClassVar[tuple[str, ...]] = ("extensions/*/ci.toml", "native/*/*/ci.toml")
+    GLOBS: ClassVar[tuple[str, ...]] = ("extensions/ci.toml", "native/*/*/ci.toml")
     #: A change to one of these affects every module: the driver, the workflow running it, and
     #: the package's own dependencies.
     EVERY_MODULE: ClassVar[tuple[str, ...]] = ("scripts/ci/**", ".github/workflows/pr-pipeline.yml",

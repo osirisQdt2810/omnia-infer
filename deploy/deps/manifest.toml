@@ -1,8 +1,9 @@
 # The one place every pin lives (docs/architecture.md D39, §6.7): each file omnia-infer takes
 # from outside is a URL, a size and a sha256, or a lock compiled from pinned roots, and each row
 # says what uses it. Nothing reads this file at run time: `omnia-infer deps generate` renders it
-# into inference/engines/pins.py, inference/catalog/entries/weights.py and workers/tts/pins.py,
-# and scripts/deps/lock_engines.py compiles the [[lock]] rows into inference/engines/locks/.
+# into a pins.py beside each user (engines/builds/, gateway/workers/go/, the workers of kokoro and
+# sentence_onnx) and library/catalog/entries/weights.py, and scripts/deps/lock_engines.py compiles
+# the [[lock]] rows into each engine's locks/.
 #
 # Bump a pin: edit its row; for a lock, run `python -m scripts.deps.lock_engines <engine>` (with the
 # [[tool]] uv below); then `omnia-infer deps generate`, and `omnia-infer deps check` must pass.
@@ -60,7 +61,7 @@ target = "aarch64-apple-darwin"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-apple-darwin-install_only.tar.gz"
 size = 25406868
 sha256 = "0e261d16dc690890b864c7e4895dd353b2b90d53177822ad3c16c5949e1417c2"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.12-x86_64-apple-darwin"
@@ -70,7 +71,7 @@ target = "x86_64-apple-darwin"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-apple-darwin-install_only.tar.gz"
 size = 25125251
 sha256 = "5f511089f588c511ed3c26bbbc1de5047dcbead229d2a715160f4dd159c0180e"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.12-x86_64-pc-windows-msvc"
@@ -80,7 +81,7 @@ target = "x86_64-pc-windows-msvc"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
 size = 47528372
 sha256 = "67d952ecde2c1e0b8d1ccc2912944e44399a7b6d67e5d23184d63c8ae6e8f4fa"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.12-x86_64-unknown-linux-gnu"
@@ -90,7 +91,7 @@ target = "x86_64-unknown-linux-gnu"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz"
 size = 68214832
 sha256 = "ed82eead6b80ced86c75b6c7ecaa204e2dc4cb5b780eea0475f68414595afe55"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.12-aarch64-unknown-linux-gnu"
@@ -100,7 +101,7 @@ target = "aarch64-unknown-linux-gnu"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz"
 size = 53297029
 sha256 = "e1ce94941e27f99e4cdbabdfe5e82d05a35b76afbae977b8531d4afcd35b2566"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-aarch64-apple-darwin"
@@ -110,7 +111,7 @@ target = "aarch64-apple-darwin"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz"
 size = 25660261
 sha256 = "2b0c3a141c5af9ea19383ecfc42fd52158e9ef74cfdaf5a18050534436bf27b1"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-x86_64-apple-darwin"
@@ -120,7 +121,7 @@ target = "x86_64-apple-darwin"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-apple-darwin-install_only.tar.gz"
 size = 25390122
 sha256 = "2ed9f2af4634f6bf424ef4b0f931a8df5fca11c5f2bf102f1663b7c10dc5b423"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-x86_64-pc-windows-msvc"
@@ -130,7 +131,7 @@ target = "x86_64-pc-windows-msvc"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
 size = 48616498
 sha256 = "f8d22ea1ca7274e0f48910911c0082b5b0562b1dd254d1aafa56887a2b4eee10"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-x86_64-unknown-linux-gnu"
@@ -140,7 +141,7 @@ target = "x86_64-unknown-linux-gnu"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz"
 size = 77344379
 sha256 = "74476ed07c13f985dec8d55715c71154c1b2e88c9bcd0ef3c3ed39e8e14fef0c"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 [[python]]
 id = "cpython-3.13-aarch64-unknown-linux-gnu"
@@ -150,14 +151,12 @@ target = "aarch64-unknown-linux-gnu"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz"
 size = 59088217
 sha256 = "2607b2f0e8ba0147d54cd84ae1f046d5acaadf3f0450322fac9e03b35e87d283"
-used_by = ["module:omnia_infer.inference.install.env.python_builds", "test:tests/inference/catalog/test_catalog_golden.py"]
+used_by = ["module:omnia_infer.library.install.env.python_builds", "test:tests/library/catalog/test_catalog_golden.py"]
 
 # ---- engine locks: pip roots per engine x target ----
 # exclude_newer is the time each lock was resolved at (its first commit): with the uv above it
 # makes the regeneration reproduce the file byte for byte. The PyTorch indexes publish no upload
 # times, so their rows rely on exact pins (torch==2.9.1, vllm==0.16.0), as before.
-# viet_tts has no lock: a VCS install has no single resolvable version and hash (its engine env
-# installs it with --no-deps); a hand-written lock would be a row with generated = false.
 
 [[lock]]
 engine = "faster_whisper"
@@ -231,6 +230,40 @@ exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "0eb642ec8fcf3e120d9aeeaa666038dd8bc5e56ddfee6b993348873e3f7c41b2"
 used_by = ["engine:piper"]
 
+# vieneu's own requirements reach as far as a web interface (gradio) and what clones a voice from a
+# recording (librosa, soundfile, soxr, kaldi-native-fbank): none of it is imported to speak with a
+# preset voice, nor is anything that asks the Hugging Face hub. The overrides leave them out, each by a
+# marker no Python meets. av: the compressed formats, and another pace.
+[[lock]]
+engine = "vieneu"
+target = "macos-arm64"
+python = "3.13"
+roots = ["vieneu==3.9.2", "av"]
+overrides = ["gradio ; python_version < '3'", "librosa ; python_version < '3'", "soundfile ; python_version < '3'", "soxr ; python_version < '3'", "kaldi-native-fbank ; python_version < '3'", "huggingface-hub ; python_version < '3'", "pyyaml ; python_version < '3'"]
+exclude_newer = "2026-12-27T17:00:00Z"
+lock_sha256 = "d416c3e2ae15e1ee1f89d4a504d699f9a6d3a234270e4a589a725950ecbe341a"
+used_by = ["engine:vieneu", "ci:tts"]
+
+[[lock]]
+engine = "vieneu"
+target = "windows-x86_64"
+python = "3.13"
+roots = ["vieneu==3.9.2", "av"]
+overrides = ["gradio ; python_version < '3'", "librosa ; python_version < '3'", "soundfile ; python_version < '3'", "soxr ; python_version < '3'", "kaldi-native-fbank ; python_version < '3'", "huggingface-hub ; python_version < '3'", "pyyaml ; python_version < '3'"]
+exclude_newer = "2026-12-27T17:00:00Z"
+lock_sha256 = "50e0683efdf2270bf6791c51c34af092c87c75bcf216570879c30fb252c2cb5b"
+used_by = ["engine:vieneu", "ci:tts"]
+
+[[lock]]
+engine = "vieneu"
+target = "linux-x86_64"
+python = "3.13"
+roots = ["vieneu==3.9.2", "av"]
+overrides = ["gradio ; python_version < '3'", "librosa ; python_version < '3'", "soundfile ; python_version < '3'", "soxr ; python_version < '3'", "kaldi-native-fbank ; python_version < '3'", "huggingface-hub ; python_version < '3'", "pyyaml ; python_version < '3'"]
+exclude_newer = "2026-12-27T17:00:00Z"
+lock_sha256 = "50e0683efdf2270bf6791c51c34af092c87c75bcf216570879c30fb252c2cb5b"
+used_by = ["engine:vieneu", "ci:tts"]
+
 [[lock]]
 engine = "sentence_onnx"
 target = "macos-arm64"
@@ -238,7 +271,7 @@ python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "5d859c0b49aacd11c6a178c48679ff74f65d7a7d5f2d0fc970d90ae41e54f2f8"
-used_by = ["engine:sentence_onnx", "engine:silero", "ci:vad"]
+used_by = ["engine:sentence_onnx"]
 
 [[lock]]
 engine = "sentence_onnx"
@@ -247,7 +280,7 @@ python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "fa99448898aa64567855db94080cd98e019b1da0c5848306b2a0312a058001c4"
-used_by = ["engine:sentence_onnx", "engine:silero", "ci:vad"]
+used_by = ["engine:sentence_onnx"]
 
 [[lock]]
 engine = "sentence_onnx"
@@ -256,18 +289,56 @@ python = "3.13"
 roots = ["onnxruntime", "tokenizers", "numpy"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "e44c35a66f6f65f142d561c9d036b5c16253e8425eb33f681547bd1e240ea719"
-used_by = ["engine:sentence_onnx", "engine:silero", "ci:vad"]
+used_by = ["engine:sentence_onnx"]
+
+# Voice activity (1.7, D52): the model is one small ONNX file.
+[[lock]]
+engine = "silero"
+target = "macos-arm64"
+python = "3.13"
+roots = ["onnxruntime", "numpy"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "45d4a763955c88208daaa9b10ca114f312569db21cb06af55108a12100e75186"
+used_by = ["engine:silero", "ci:vad"]
+
+[[lock]]
+engine = "silero"
+target = "windows-x86_64"
+python = "3.13"
+roots = ["onnxruntime", "numpy"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "6674d4dd2b72e5f31a1c4119a853d4adbd0ac8ad37f3e63e2ddb6db5e12fadc4"
+used_by = ["engine:silero", "ci:vad"]
+
+[[lock]]
+engine = "silero"
+target = "linux-x86_64"
+python = "3.13"
+roots = ["onnxruntime", "numpy"]
+exclude_newer = "2026-12-06T20:16:50Z"
+lock_sha256 = "6674d4dd2b72e5f31a1c4119a853d4adbd0ac8ad37f3e63e2ddb6db5e12fadc4"
+used_by = ["engine:silero", "ci:vad"]
+
+# Text recognition on a Mac (1.6, D51; an engine of its own since 1.8): macOS's Vision through
+# PyObjC, pypdfium2 for a PDF's page.
+[[lock]]
+engine = "apple_vision"
+target = "macos-arm64"
+python = "3.13"
+roots = ["pyobjc-framework-Vision", "pyobjc-framework-Quartz", "pillow", "pypdfium2"]
+exclude_newer = "2026-12-23T00:00:00Z"
+lock_sha256 = "1d3c2c11d27c4185365552e1fa2c9ca57ef5b751dc9b153dd6030376c5407aae"
+used_by = ["engine:apple_vision", "ci:ocr"]
 
 # Text recognition (1.6, D51): PP-OCRv6 through RapidOCR on ONNX Runtime (opencv headless,
-# shapely and pyclipper come with it), pypdfium2 for a PDF's page; on macOS also PyObjC's Vision
-# and Quartz, the native reader.
+# shapely and pyclipper come with it), pypdfium2 for a PDF's page.
 [[lock]]
 engine = "rapidocr"
 target = "macos-arm64"
 python = "3.13"
-roots = ["rapidocr", "onnxruntime", "pypdfium2", "pyobjc-framework-Vision", "pyobjc-framework-Quartz"]
+roots = ["rapidocr", "onnxruntime", "pypdfium2"]
 exclude_newer = "2026-12-23T00:00:00Z"
-lock_sha256 = "49d9a058acec3f767f267af7a63a86e6b1fed99ab2f80ac6391e6b7e0bed1232"
+lock_sha256 = "e23915eeb16ddadd83152790d5536f92fa11ed4ffc302ff1b80db5b27e1d9366"
 used_by = ["engine:rapidocr", "ci:ocr"]
 
 [[lock]]
@@ -298,7 +369,7 @@ python = "3.13"
 roots = ["mlx-lm"]
 exclude_newer = "2026-12-06T20:16:50Z"
 lock_sha256 = "c50dd10aa2d10c503650c60e52de3c09e9e814239f4c5e1374b478482531f317"
-used_by = ["engine:mlx", "test:extensions/mlx/tests"]
+used_by = ["engine:mlx", "test:extensions/tests/mlx"]
 
 # mlx-whisper names torch only for its weight converter, never on the transcription path (0.20):
 # no_emit leaves it out, with the packages only torch needs.
@@ -341,10 +412,10 @@ used_by = ["engine:sherpa_onnx"]
 engine = "nemo"
 target = "linux-x86_64-cuda"
 python = "3.12"
-roots = ["torch==2.9.1", "torchaudio==2.9.1", "nemo_toolkit[asr]==3.1.0"]
+roots = ["torch==2.9.1", "torchaudio==2.9.1", "nemo_toolkit[asr]==3.1.0", "av"]
 extra_index = "https://download.pytorch.org/whl/cu126"
 exclude_newer = "2026-12-19T17:00:00Z"
-lock_sha256 = "fba77e7c54ce4569365d8fd452570998e8b828b43dbaf51dde252ef2e3f47b2e"
+lock_sha256 = "4bbbd4758a509b09d1fb4821b7c002824c625d71fb6920ad8059c1d300a61335"
 used_by = ["engine:nemo"]
 
 # The phoneme recogniser (1.2, D46): onnxruntime, numpy and PyAV, and espeakng-loader (espeak-ng
@@ -575,25 +646,25 @@ used_by = ["engine:llamacpp", "engine:faster_whisper"]
 # verifies that member; OMNIA_INFER_ARTIFACTS_DIR may hold the kit itself (an offline host).
 
 [[bundle]]
-id = "omnia-infer-1.7.2-linux-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-linux-x86_64.zip"
-version = "1.7.2"
+id = "omnia-infer-1.8.0-linux-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.8.0/omnia-infer-1.8.0-linux-x86_64.zip"
+version = "1.8.0"
 platform = "linux-x86_64"
-used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
+used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.7.2-macos-arm64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-macos-arm64.zip"
-version = "1.7.2"
+id = "omnia-infer-1.8.0-macos-arm64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.8.0/omnia-infer-1.8.0-macos-arm64.zip"
+version = "1.8.0"
 platform = "macos-arm64"
-used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
+used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.7.2-windows-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.7.2/omnia-infer-1.7.2-windows-x86_64.zip"
-version = "1.7.2"
+id = "omnia-infer-1.8.0-windows-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.8.0/omnia-infer-1.8.0-windows-x86_64.zip"
+version = "1.8.0"
 platform = "windows-x86_64"
-used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
+used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 
 # ---- our own binaries: the native gateway worker (D44), one per platform and release ----
 # Built from native/go/gateway-worker with the [[tool]] go above:
@@ -604,90 +675,37 @@ used_by = ["module:omnia_infer.inference.install.fetch.bundle", "ci:bundles"]
 # A worker reports its supervisor's exact version: the rows move with every release.
 
 [[artifact]]
-id = "gateway-worker-1.7.2-darwin-arm64"
-size = 11141042
-sha256 = "6d7d68f5f2fc4d6463c92ac01fc0061ddef9f23e805592f8ee3e8bfe8ea0a276"
+id = "gateway-worker-1.8.0-darwin-arm64"
+size = 11145106
+sha256 = "65cead9a01787b6cf182a4fa55e54d9918ebf03b1881e4b3ccdc8e10deb7add5"
 source = "native/go/gateway-worker"
-version = "1.7.2"
+version = "1.8.0"
 platforms = ["macos-arm64"]
-bundle = "omnia-infer-1.7.2-macos-arm64"
-path = "bin/gateway-worker-1.7.2-darwin-arm64"
-used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
+bundle = "omnia-infer-1.8.0-macos-arm64"
+path = "bin/gateway-worker-1.8.0-darwin-arm64"
+used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.7.2-linux-amd64"
-size = 11642261
-sha256 = "55b7782308f441b488dace3547257c37eb7f9cda4735ec4da2f6691e90533820"
+id = "gateway-worker-1.8.0-linux-amd64"
+size = 11664205
+sha256 = "424320944504300caa773b15b37161a0a7081eef22abc4a12734734e80a88eda"
 source = "native/go/gateway-worker"
-version = "1.7.2"
+version = "1.8.0"
 platforms = ["linux-x86_64"]
-bundle = "omnia-infer-1.7.2-linux-x86_64"
-path = "bin/gateway-worker-1.7.2-linux-amd64"
-used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
+bundle = "omnia-infer-1.8.0-linux-x86_64"
+path = "bin/gateway-worker-1.8.0-linux-amd64"
+used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.7.2-windows-amd64"
-size = 11809280
-sha256 = "b3a330438a2448044e62e1507c47139703bf37f7dc87fd8748c3b14867b5cfae"
+id = "gateway-worker-1.8.0-windows-amd64"
+size = 11825664
+sha256 = "0b7231a67e6775e0778598b576c102ad76dc5fd5e7f7d44e69a6b5dfa5560fd8"
 source = "native/go/gateway-worker"
-version = "1.7.2"
+version = "1.8.0"
 platforms = ["windows-x86_64"]
-bundle = "omnia-infer-1.7.2-windows-x86_64"
-path = "bin/gateway-worker-1.7.2-windows-amd64.exe"
-used_by = ["module:omnia_infer.server.bootstrap.gateway_workers.go", "ci:native"]
-
-# ---- our own wheels: the op library and the engines' extensions (D41) ----
-# Built from this repository by scripts/build/wheels.py (reproducible: the size and sha256 are
-# the build's, and CI's Native job rebuilds and compares them), shipped in their platform's kit
-# (`bundle`, at `path`), and installed into an engine's venv after its lock (--no-deps
-# --require-hashes). A change to a wheel's sources changes its sha256: its `bundle` then names
-# the release that ships it.
-# A model turns an extension on through its catalog variant's `extensions`. tested_with is what
-# an extension's version guard admits; the engine's locks must pin exactly that.
-
-[[wheel]]
-id = "omnia-kernels"
-origin = "ours"
-version = "1.2.0"
-source = "extensions/kernels"
-size = 67107
-sha256 = "0845ff82e8da90d1576b0b444a7ab6b5dbebd7c23af7b5e8e54445182ef039ec"
-install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.7.2-macos-arm64"
-path = "wheels/omnia_kernels-1.2.0-py3-none-any.whl"
-platforms = ["macos-arm64-metal"]
-used_by = ["test:extensions/kernels", "ci:native"]
-
-[[wheel]]
-id = "omnia-ext-mlx"
-origin = "ours"
-version = "1.2.0"
-source = "extensions/mlx"
-size = 25233
-sha256 = "f263c3205776322c64071f95afe8c09e0bbe3a5f1cfe5b275eb14b4db67e1b8d"
-install_into = ["engine:mlx"]
-bundle = "omnia-infer-1.7.2-macos-arm64"
-path = "wheels/omnia_ext_mlx-1.2.0-py3-none-any.whl"
-platforms = ["macos-arm64-metal"]
-tested_with = ["mlx==0.29.3", "mlx-lm==0.30.2"]
-used_by = ["test:extensions/mlx/tests", "ci:native"]
-
-# A skeleton: Linux CUDA only, never installed (enabled = false) until an op has a CUDA
-# implementation; vLLM then runs its stock build.
-[[wheel]]
-id = "omnia-ext-vllm"
-origin = "ours"
-version = "1.2.0"
-source = "extensions/vllm"
-size = 7929
-sha256 = "0e3185b4631cd1093ca14029ea2b8b1b4d29b1e7527419dbad7f6738c2ff74fe"
-install_into = ["engine:vllm"]
-bundle = "omnia-infer-1.7.2-linux-x86_64"
-path = "wheels/omnia_ext_vllm-1.2.0-py3-none-any.whl"
-platforms = ["linux-x86_64-cuda"]
-enabled = false
-tested_with = ["vllm==0.16.0"]
-used_by = ["test:extensions/vllm/tests", "ci:native"]
+bundle = "omnia-infer-1.8.0-windows-x86_64"
+path = "bin/gateway-worker-1.8.0-windows-amd64.exe"
+used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 # ---- our own compiled wheel on PyPI: the native KV keys and index (D43) ----
 # native/rust/kv-keys, built by maturin and published to PyPI by release.yml on its own
@@ -1217,11 +1235,12 @@ files = [
 id = "piper-vi_VN-vais1000-medium/onnx"
 used_by = ["model:piper-vi_VN-vais1000-medium"]
 files = [
-  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx?download=true", path = "vi_VN-vais1000-medium.onnx", size = 63201294, sha256 = "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab" },
-  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/main/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json?download=true", path = "vi_VN-vais1000-medium.onnx.json", size = 4860, sha256 = "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0" },
+  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx?download=true", path = "vi_VN-vais1000-medium.onnx", size = 63201294, sha256 = "ec7c89e2c85f4d1edc24b6120c18aaf1bda614f06b511567eb9c7c0de15e2dab" },
+  { url = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/vi/vi_VN/vais1000/medium/vi_VN-vais1000-medium.onnx.json?download=true", path = "vi_VN-vais1000-medium.onnx.json", size = 4860, sha256 = "fafb9da1354ed4b77c31af228ed41fb41cd825c14cffa105454b25e6ae751ee0" },
 ]
 
-# Kokoro's two rows also render workers/tts/pins.py, which the worker verifies its files with.
+# Kokoro's two rows also render engines/tts/backends/kokoro/worker/pins.py, which its worker verifies
+# its files with.
 [[weights]]
 id = "kokoro-82m/model"
 repo = "hexgrad/Kokoro-82M"
@@ -1268,26 +1287,42 @@ files = [
   { path = "voices/bm_lewis.pt", size = 523425, sha256 = "b5204750dcba01029d2ac9cec17aec3b20a6d64073c579d694a23cb40effbd0e" },
 ]
 
-# The six files viettts.tts.TTS requires (its own required_files list).
+# VieNeu-TTS v3 Turbo: its fp32 graphs, and the sound codec it decodes with (another repository). Left
+# out: what takes a voice from a recording (speaker_encoder, denoiser, the codec's encoder), and int8,
+# which needs a processor with VNNI.
 [[weights]]
-id = "viet-tts/pt"
-repo = "dangvansam/viet-tts"
-revision = "4a855522ff4bd8d3ee2c356c2fc62ef691e2102e"
-used_by = ["model:viet-tts"]
+id = "vieneu-tts-v3-turbo/onnx"
+repo = "pnnbao-ump/VieNeu-TTS-v3-Turbo"
+revision = "b5daee790bf7f94da74232259b4d8388dd2b80a7"
+used_by = ["model:vieneu-tts-v3-turbo", "ci:tts"]
 files = [
-  { path = "config.yaml", size = 4200, sha256 = "6e29bf4627dd5e5a426f2132a31f99cdb7c55fbc38355d071b31cd708e7cb69e" },
-  { path = "flow.pt", size = 419901370, sha256 = "1411de192039a21d53f0bf1968feb50586ce71d81ea1443f8163f4d1c46c5455" },
-  { path = "hift.pt", size = 81896716, sha256 = "91e679b6ca1eff71187ffb4f3ab0444935594cdcc20a9bd12afad111ef8d6012" },
-  { path = "llm.pt", size = 1260740644, sha256 = "c1773e5afe16a88ee82e33cf510a07717ce1346d2e74856733d72dc297a9a017" },
-  { path = "speech_embedding.onnx", size = 28303423, sha256 = "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73" },
-  { path = "speech_tokenizer.onnx", size = 522625011, sha256 = "56285ddd4a83e883ee0cb9f8d69c1089b53a94b1f78ff7e4a0224a27eb4cb486" },
+  { path = "onnx_update/config.json", size = 2152, sha256 = "17d89d414ee302a82db7b330bf57b4cdf8541569392119c81f552178cafcb79b" },
+  { path = "onnx_update/tokenizer.json", size = 22320, sha256 = "6cc6bcbe380b8c37bd9f2514e37c5dfa3e00e122c6e3125dae5c4afe48e39158" },
+  { path = "onnx_update/vieneu_acoustic_cached.onnx", size = 7207223, sha256 = "f631e3387c788c3d8b9a5ac5df94952af5bc4c4d1049ff8a751e76a246fff2d4" },
+  { path = "onnx_update/vieneu_backbone_shared.data", size = 415319040, sha256 = "c7c072193db33d0542457e2612c7272c44c4279d1cafaf0aa4c379964911db2f" },
+  { path = "onnx_update/vieneu_decode_step.onnx", size = 306134, sha256 = "bedc379cea61ea5d616312750d95ad3924e055856662d19187a889a5edc24ceb" },
+  { path = "onnx_update/vieneu_prefill.onnx", size = 324499, sha256 = "27f8b064f6b57b5448e95d095f1959588c005d614678045c2b97ecccf3b7a0f7" },
+  { path = "onnx_update/vieneu_v3_heads.npz", size = 52219622, sha256 = "fb22484baa424bbb775133a6e5f0d00d6299b2b256fbe3312a864b85b9aed01e" },
+]
+
+[[weights]]
+id = "vieneu-tts-v3-turbo/codec"
+repo = "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX"
+revision = "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae"
+folder = "codec"
+used_by = ["model:vieneu-tts-v3-turbo", "ci:tts"]
+files = [
+  { path = "codec_browser_onnx_meta.json", size = 17036, sha256 = "3e291c883bb7d11ff2fe8e964e3e495519760358859f35c951254c7741592731" },
+  { path = "moss_audio_tokenizer_decode_full.onnx", size = 681902, sha256 = "0fbbafe3fd4afa2a019af5c5ced204af6e2d1db044fa40f021525d2aee95b4ac" },
+  { path = "moss_audio_tokenizer_decode_shared.data", size = 44198912, sha256 = "e69d52e0f4e84ca27850557ee54face46632d3a5a16c89bd246c7c408466dcad" },
+  { path = "moss_audio_tokenizer_decode_step.onnx", size = 351400, sha256 = "9527c86a29e1837edec1f74db57d5eeaadb3a715af3382703566460afed25855" },
 ]
 
 [[weights]]
 id = "all-minilm-l6-v2/onnx"
 repo = "sentence-transformers/all-MiniLM-L6-v2"
 revision = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
-used_by = ["model:all-minilm-l6-v2"]
+used_by = ["model:all-minilm-l6-v2", "engine:sentence_onnx"]  # its worker verifies the files too
 files = [
   { path = "tokenizer.json", size = 466247, sha256 = "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037" },
   { path = "onnx/model.onnx", size = 90405214, sha256 = "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452" },

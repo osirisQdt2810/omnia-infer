@@ -81,6 +81,22 @@ class TomlTable:
             return False
         return self.name in tomllib.loads(self.config_file.read_text(encoding="utf-8"))
 
+    @staticmethod
+    def words(config_file: Path) -> set[str]:
+        """Every name in the whole file: its keys, and the words of its texts."""
+        found: set[str] = set()
+        left: list[Any] = [tomllib.loads(config_file.read_text(encoding="utf-8"))
+                           if config_file.is_file() else {}]
+        while left:
+            value = left.pop()
+            if isinstance(value, dict):
+                left += [*value, *value.values()]
+            elif isinstance(value, list):
+                left += value
+            elif isinstance(value, str):
+                found.update(re.findall(r"[\w.-]+", value))
+        return found
+
     def write(self, table: dict, *, subtables: Optional[Mapping[str, dict]] = None) -> None:
         """Replace ``[name]`` in ``config.toml``, keeping every other section untouched (a
         hand-written ``[server]``/``[[models]]`` is read, never rewritten). With ``subtables``

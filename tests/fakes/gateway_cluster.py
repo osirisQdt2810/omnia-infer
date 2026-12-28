@@ -18,18 +18,19 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import tempfile
 import time
 from pathlib import Path
 from typing import Any, Optional
 
 import httpx
 
+from omnia_infer.bootstrap.commands.node.fake_engine.command import FakeEngineServer
+from omnia_infer.bootstrap.container import Container
+from omnia_infer.bootstrap.shapes.multi.gateway import MultiProcessGateway
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.server.bootstrap.commands.node.fake_engine import FakeEngineServer
-from omnia_infer.server.bootstrap.container import Container
-from omnia_infer.server.bootstrap.gateway import MultiProcessGateway, SharedListener
+from omnia_infer.gateway.workers.handoff import SharedListener
+from tests.fakes.runs import serves
 
 
 class ClusterEngine(FakeEngineServer):
@@ -72,38 +73,14 @@ class ClusterEngine(FakeEngineServer):
             self.held_by[user] -= 1
 
 
-class _Run:
-    """A replica's run that ends only when stopped: its engine is served in this loop."""
-
-    pid = 0
-
-    def __init__(self) -> None:
-        self.code: Optional[int] = None
-
-    def poll(self) -> Optional[int]:
-        return self.code
-
-    def terminate(self) -> None:
-        self.code = 0
-
-    kill = terminate
-
-    async def exited(self, within: float) -> bool:
-        return True
-
-    async def gone(self, within: float) -> bool:
-        return True
-
-
 async def seed_pool(container: Container, model: str, engines: list[ClusterEngine], *,
                     sequence_limit: int = 2, depth: int = 4,
                     routing: Optional[RoutingSettings] = None) -> Any:
     """Serve ``engines`` and register a pool of one replica each for ``model`` (CPU mode), its
     rooms of ``depth`` places, fair under tenancy; a request naming ``model`` resolves to it."""
-    from omnia_infer.inference.serving import WorkerPool
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
 
-    logs = Path(tempfile.mkdtemp(prefix="cluster-"))
-    pool = WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None,
+    pool = ReplicaPool(model, 0, launch_factory=lambda port, device, offload: None,
                       max_concurrency=sequence_limit, max_replicas=len(engines),
                       routing=routing if routing is not None else (
                           RoutingSettings() if len(engines) > 1 else None),
@@ -112,8 +89,8 @@ async def seed_pool(container: Container, model: str, engines: list[ClusterEngin
         started = asyncio.Event()
         engine.task = asyncio.ensure_future(engine.serve(started))
         await started.wait()
-        worker, queue = pool._new_replica()
-        worker.port, worker._group = engine.port, _Run()
+        replica, queue = pool._new_replica()
+        serves(replica, engine.port)
         queue.depth = depth
     ref = ModelRef(model, Mode.CPU)
     container.model_manager.register(ref, "text", pool, "cpu", "fake")
@@ -128,15 +105,16 @@ def key_locally(pool: Any, files: Any, lanes: Any, block_tokens: int = 16) -> No
     """``pool``'s replicas stream KV events at ``block_tokens`` (their runs live in its index;
     the engines' caches publish nothing, so the index learns by speculation) and its prompts
     are keyed by ``lanes`` with ``files`` (D31); the engines' ``/tokenize`` is the fallback."""
+    from omnia_infer.core.contracts.engine.launch import WorkerLaunch
+    from omnia_infer.core.contracts.kv.source import EngineKvEvents
     from omnia_infer.core.process.loopback_port import LoopbackPort
-    from omnia_infer.inference.engines import EngineKvEvents, WorkerLaunch
-    from omnia_infer.inference.serving.prompts import EngineTokenizer, PromptKeyer
+    from omnia_infer.router.prompts import EngineTokenizer, PromptKeyer
 
     pool.prompts = PromptKeyer(pool.model_id, files, lanes, EngineTokenizer())
-    for worker in pool.workers:  # where an in-process relay listens: nothing publishes there
-        worker.launch_spec = WorkerLaunch(("fake",), kv_events=EngineKvEvents(
+    for replica in pool.replicas:  # where an in-process relay listens: nothing publishes there
+        replica.launch_spec = WorkerLaunch(("fake",), kv_events=EngineKvEvents(
             f"tcp://127.0.0.1:{LoopbackPort.any_free()}", "vllm", "", "/tokenize"))
-        pool.chooser.memory.kv.reset(f"{worker.replica_id}/{worker.generation}", block_tokens)
+        pool.chooser.memory.kv.reset(f"{replica.replica_id}/{replica.generation}", block_tokens)
 
 
 class FakeGatewayCluster:

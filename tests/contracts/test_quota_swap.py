@@ -16,12 +16,12 @@ import time
 
 import pytest
 
-from omnia_infer.core.home.tenants import TenancySettings, TenantPolicy
-from omnia_infer.inference.agents.coordinator import AgentDirectory
-from omnia_infer.inference.serving.ledger import QuotaLedger
-from omnia_infer.server.api.agent_app import AgentApp
-from omnia_infer.server.bootstrap.listener import SideListener
-from omnia_infer.server.services.agent_control import AgentControl, RunSecret
+from omnia_infer.bootstrap.listener import SideListener
+from omnia_infer.coordinator.agents import AgentDirectory
+from omnia_infer.coordinator.agents.listener.app import AgentApp
+from omnia_infer.coordinator.agents.listener.control import AgentControl, RunSecret
+from omnia_infer.coordinator.quota.ledger import QuotaLedger
+from omnia_infer.core.home.tables.tenants import TenancySettings, TenantPolicy
 
 GATEWAY_COMMAND_ENV = "OMNIA_INFER_QUOTA_GATEWAY_COMMAND"
 SECRET_ENV = "OMNIA_INFER_QUOTA_SECRET"

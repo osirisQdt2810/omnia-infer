@@ -1,0 +1,40 @@
+"""What a vLLM model may set."""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+
+from omnia_infer.engines.text.vllm_server.options import VllmServerOptions
+
+#: What a launch leaves free on its device beyond vLLM's own share, unless configured: the CUDA
+#: context, and whatever another process allocates between the probe's reading and vLLM's own
+#: check.
+MARGIN_GIB = 2.0
+
+
+@dataclasses.dataclass(frozen=True)
+class VllmOptions(VllmServerOptions):
+    """On CUDA vLLM PREALLOCATES ``gpu_memory_utilization`` of the card: keep headroom on a shared
+    one."""
+
+    #: What a launch leaves free beyond vLLM's share (``[engines.vllm] memory_margin_gib``).
+    memory_margin_gib: float = dataclasses.field(default=MARGIN_GIB, metadata={"least": 0})
+    #: GiB of the weights kept in system RAM (``--cpu-offload-gb``); set by placement's bounded
+    #: offload, 0 otherwise.
+    cpu_offload_gb: float = 0.0
+    #: Publish its prefix cache's KV events and report cached prompt tokens, for precise
+    #: routing (D25): off unless ``[engines.vllm] kv_events = true`` (or the model's own
+    #: options), and then only for a model that may run more than one replica.
+    kv_events: bool = False
+    #: GiB of system RAM for a CPU tier of its KV cache (vLLM's native offloading,
+    #: ``--kv-offloading-size``); 0: none. The launch says it as ``host_mib``.
+    kv_cpu_gib: float = dataclasses.field(default=0.0, metadata={"least": 0})
+    #: With ``kv_events``: the routing process tokenises this model's prompts itself, with its
+    #: own tokenizer and template (D31; the ``[kv]`` extra); False leaves it to the engine's
+    #: ``/tokenize`` (0.18's way). The launch is the same either way.
+    local_tokenizer: bool = True
+
+    @property
+    def margin_mib(self) -> int:
+        return math.ceil(self.memory_margin_gib * 1024)

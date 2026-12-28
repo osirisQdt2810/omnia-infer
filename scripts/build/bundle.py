@@ -22,7 +22,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Callable, ClassVar, Optional, Sequence
 
 if TYPE_CHECKING:
-    from omnia_infer.core.deps.manifest import Bundled, BundleRow, Manifest
+    from omnia_infer.bootstrap.commands.tools.deps.manifest import Bundled, BundleRow, Manifest
 
 #: ``url -> bytes``: how a member published elsewhere is fetched.
 Download = Callable[[str], bytes]
@@ -83,7 +83,7 @@ class KitBuilder:
         self._download = download or self._urlopen
 
     def rows(self, version: str) -> list["BundleRow"]:
-        from omnia_infer.core.deps.manifest import BundleRow
+        from omnia_infer.bootstrap.commands.tools.deps.manifest import BundleRow
 
         rows = [row for row in self._manifest.of_kind(BundleRow) if row.version == version]
         if not rows:
@@ -134,7 +134,7 @@ class KitBuilder:
 
     @staticmethod
     def _executable(member: "Bundled") -> bool:
-        from omnia_infer.core.deps.manifest import ArtifactFile
+        from omnia_infer.bootstrap.commands.tools.deps.manifest import ArtifactFile
 
         return isinstance(member, ArtifactFile)
 

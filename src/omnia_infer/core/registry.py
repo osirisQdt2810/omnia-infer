@@ -2,11 +2,14 @@
 
 The same idea as Omnia's ``ProviderRegistry``: a class declares itself with a decorator, the
 registry maps a NAME to the class, and configuration refers to it by that name. Adding an engine
-or a device backend is therefore one subclass and one decorator — nothing else learns about it.
+or a device backend is therefore one folder with one subclass and one decorator
+(:meth:`Registry.fill` finds it) — nothing else learns about it.
 """
 
 from __future__ import annotations
 
+import importlib
+from pathlib import Path
 from typing import Callable, Generic, TypeVar
 
 T = TypeVar("T")
@@ -36,6 +39,15 @@ class Registry(Generic[T]):
             return cls
 
         return decorate
+
+    def fill(self, package: str, module: str) -> "Registry[T]":
+        """Every plug-in of this kind that has a folder: each ``<package>/<name>/<module>.py`` is
+        imported, and its decorator registers it. A new folder is a new plug-in; there is no list
+        to edit."""
+        root = Path(importlib.import_module(package).__file__).parent
+        for found in sorted(root.glob(f"*/{module}.py")):
+            importlib.import_module(f"{package}.{found.parent.name}.{module}")
+        return self
 
     def get(self, name: str) -> type[T]:
         try:

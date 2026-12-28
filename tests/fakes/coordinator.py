@@ -9,9 +9,9 @@ import contextlib
 
 import uvicorn
 
-from omnia_infer.inference.agents.coordinator import AgentDirectory
-from omnia_infer.server.api.agent_app import AgentApp
-from omnia_infer.server.services.agent_control import AgentControl, RunSecret
+from omnia_infer.coordinator.agents import AgentDirectory
+from omnia_infer.coordinator.agents.listener.app import AgentApp
+from omnia_infer.coordinator.agents.listener.control import AgentControl, RunSecret
 from tests.helpers import free_port, until
 
 

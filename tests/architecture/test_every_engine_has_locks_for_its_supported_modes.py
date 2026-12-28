@@ -2,9 +2,6 @@
 caught here, in review, rather than as a Prepare that fails with ``no_lock_for_platform`` on a
 learner's machine.
 
-``viet_tts`` (a VCS install with no single resolvable hash, §7) and ``diffusers``' ROCm build are
-documented, deliberate exceptions, not gaps this test silently accepts by omission.
-
 Also here: every such lock was resolved by ``scripts/deps/lock_engines.py`` for one exact Python
 (its own manifest row — the lock's header carries only its reproduction command, never the
 machine that compiled it, so the manifest is the one remaining source of truth) — the engine
@@ -21,13 +18,13 @@ from typing import Optional
 import pytest
 
 from omnia_infer.client.schemas.values import Mode
-from omnia_infer.inference.catalog import ModelCatalog
-from omnia_infer.inference.catalog.offer import Availability, AvailabilityResolver, BackendResolver
-from omnia_infer.inference.engines import ENGINES
-from omnia_infer.inference.engines.requirements import PipLockRequirement, PythonRequirement
-from omnia_infer.inference.install.env.builder import LockSelector
+from omnia_infer.engines.builds.requirements import PipLockRequirement, PythonRequirement
+from omnia_infer.engines.registry import ENGINES
+from omnia_infer.library.catalog import ModelCatalog
+from omnia_infer.library.catalog.offer import Availability, AvailabilityResolver, BackendResolver
+from omnia_infer.library.install.env.builder import LockSelector
 from tests.helpers import lock_python_version
-from tests.inference.catalog.offer.test_availability import (
+from tests.library.catalog.offer.test_availability import (
     linux_a5000x8_glibc235,
     mac_m4_16gb,
     win_rtx3060_12gb,
@@ -37,15 +34,6 @@ CATALOG = ModelCatalog()
 RESOLVER = BackendResolver()
 AVAILABILITY = AvailabilityResolver(RESOLVER)
 SELECTOR = LockSelector()
-
-#: (engine, os, arch, accelerator) known to have no lock yet, and why.
-_KNOWN_GAPS = {
-    ("viet_tts", "linux", "x86_64", "cpu"): "VCS install, no single resolvable hash (§7)",
-    ("viet_tts", "linux", "x86_64", "cuda"): "VCS install, no single resolvable hash (§7)",
-    ("viet_tts", "windows", "x86_64", "cpu"): "VCS install, no single resolvable hash (§7)",
-    ("viet_tts", "windows", "x86_64", "cuda"): "VCS install, no single resolvable hash (§7)",
-    ("viet_tts", "macos", "arm64", "cpu"): "VCS install, no single resolvable hash (§7)",
-}
 
 PROFILES = [mac_m4_16gb(), win_rtx3060_12gb(), linux_a5000x8_glibc235(llamacpp_binary=True)]
 
@@ -98,16 +86,12 @@ def _lock_python_version(key: _PythonLockKey) -> tuple[int, int]:
 @pytest.mark.parametrize("engine, os_name, arch, accelerator", _every_pip_locked_combination())
 def test_a_lock_exists_for_every_available_pip_engine_mode(engine, os_name, arch, accelerator):
     key = (engine, os_name, arch, accelerator)
-    if key in _KNOWN_GAPS:
-        pytest.skip(_KNOWN_GAPS[key])
     assert SELECTOR.exists(*key), f"no lock for {key}; run scripts/deps/lock_engines.py {engine}"
 
 
 @pytest.mark.parametrize("engine, os_name, arch, accelerator", _every_pip_locked_combination())
 def test_the_python_requirement_matches_its_locks_own_python(engine, os_name, arch, accelerator):
     key = (engine, os_name, arch, accelerator)
-    if key in _KNOWN_GAPS:
-        pytest.skip(_KNOWN_GAPS[key])
     major, minor = _lock_python_version(key)
     requirement = _PYTHON_REQUIREMENTS[key]
     assert requirement is not None, (

@@ -13,21 +13,15 @@ from collections import Counter
 
 import pytest
 
-from tests.architecture.source_tree import SourceTree, stdlib, synthetic_tree
+from tests.architecture.source_tree import SourceTree, last_name, stdlib, synthetic_tree
 
 TREE = SourceTree()
 #: Names that say nothing about what a package or module is responsible for (N5).
 GRAB_BAGS = frozenset({"utils", "util", "helpers", "helper", "misc", "common", "lib", "shared"})
-#: ``base.py`` is only for the ABCs a package's implementations subclass, where no name for the
-#: concept fits (N1 forbids ``engines/engine.py``); elsewhere the module names it (N5).
-BASE_ALLOWED = frozenset({("inference", "engines"), ("inference", "serving", "routing"),
-                          ("workers", "stt", "recognisers"), ("workers", "ocr", "readers"),
-                          ("workers", "vad", "detectors")})
 #: The longest a ``__main__.py`` shim may be (N4).
 MAX_MAIN_LINES = 10
 #: Registry keys whose module cannot carry the key's own name (N6), and why.
 N6_EXCEPTIONS = {
-    "viet_tts": ("viettts", "N1: 'viet_tts.py' would end in 'tts', its own package's word"),
     "token": ("tokens", "N3: 'token' is a stdlib module"),
     "fake-engine": ("fake_engine", "a module name cannot hold '-'"),
 }
@@ -59,7 +53,8 @@ def suffix_repeating_the_path(tree: SourceTree) -> list[str]:
             continue
         forms = set().union(*(path_word_forms(p) for p in module.package_parts)) \
             if module.package_parts else set()
-        if _words(module.name)[-1] in forms:
+        # one word, the same as its folder's (router/router.py): the folder's own main thing
+        if len(_words(module.name)) > 1 and _words(module.name)[-1] in forms:
             bad.append(f"{module.rel}: ends with '{_words(module.name)[-1]}', which its path says")
     return bad
 
@@ -116,10 +111,16 @@ def grab_bags(tree: SourceTree) -> list[str]:
     bad = [f"{m.rel}: a grab-bag name" for m in tree.modules if m.name in GRAB_BAGS]
     bad += [f"{p.relative_to(tree.root)}/: a grab-bag name" for p in tree.packages
             if p.name in GRAB_BAGS]
-    bad += [f"{m.rel}: base.py is only for the ABCs a package's implementations subclass, "
-            "where no name for the concept fits"
-            for m in tree.modules if m.name == "base" and m.package_parts not in BASE_ALLOWED]
+    bad += [f"{m.rel}: base.py is a family's root, and no other folder extends a class of it"
+            for m in tree.modules if m.name == "base" and not _is_a_root(tree, m)]
     return bad
+
+
+def _is_a_root(tree: SourceTree, module) -> bool:
+    """Whether a class of ``module`` is subclassed in another folder."""
+    own = {node.name for node in module.classes}
+    return any(last_name(base) in own for m in tree.modules if m.path.parent != module.path.parent
+               for node in m.classes for base in node.bases)
 
 
 # --- N6 ----------------------------------------------------------------------------------------
@@ -128,22 +129,21 @@ def extension_names(extensions: dict[str, type]) -> list[str]:
     bad = []
     for key, cls in extensions.items():
         expected = N6_EXCEPTIONS.get(key, (key, ""))[0]
-        module = cls.__module__.rsplit(".", 1)[-1]
-        if module != expected:
+        *_, folder, module = cls.__module__.split(".")
+        if expected not in (module, folder):
             bad.append(f"{cls.__module__}.{cls.__name__}: registered as {key!r}, so its module "
-                       f"is {expected}.py")
+                       f"or its folder is {expected}")
     return bad
 
 
 def _registered_extensions() -> dict[str, type]:
-    import omnia_infer.devices.probes  # noqa: F401 - registers every probe
-    from omnia_infer.devices import DEVICE_PROBES
-    from omnia_infer.inference.engines import ENGINES
-    from omnia_infer.inference.serving.routing import FILTERS, PICKERS, SCORERS
-    from omnia_infer.server.bootstrap.commands import COMMANDS
+    from omnia_infer.bootstrap.commands import COMMANDS
+    from omnia_infer.core.devices.base import device_probes
+    from omnia_infer.engines.registry import ENGINES
+    from omnia_infer.router import FILTERS, PICKERS, SCORERS
 
     found = dict(ENGINES.items())
-    found.update(DEVICE_PROBES.items())
+    found.update(device_probes().items())
     for registry in (FILTERS, SCORERS, PICKERS):
         found.update(registry.items())
     found.update({command.name: command for command in COMMANDS})
@@ -171,8 +171,8 @@ def test_every_extension_is_named_after_its_key():
 # --- each check fails on a planted violation ---------------------------------------------------
 _VIOLATIONS = {
     "N1": {"__init__.py": "", "server/__init__.py": "",
-           "server/services/__init__.py": "", "server/services/jobs/__init__.py": "",
-           "server/services/jobs/warm_job.py": "", "server/services/token_service.py": ""},
+           "server/services/__init__.py": "", "coordinator/admin/jobs/__init__.py": "",
+           "coordinator/admin/jobs/warm_job.py": "", "server/services/token_service.py": ""},
     "N2": {"__init__.py": "", "x/__init__.py": "", "x/model_a.py": "", "x/model_b.py": "",
            "x/model_c.py": ""},
     "N3": {"__init__.py": "", "x/__init__.py": "", "x/types.py": "",
@@ -198,8 +198,8 @@ def test_the_extension_check_reports_a_misnamed_extension():
 
     Misnamed.__module__ = "omnia_infer.inference.engines.text.llama"
     assert extension_names({"llamacpp": Misnamed}) != []
-    Misnamed.__module__ = "omnia_infer.inference.engines.tts.viettts"
-    assert extension_names({"viet_tts": Misnamed}) == []
+    Misnamed.__module__ = "omnia_infer.engines.stt.backends.mlx_whisper.engine"
+    assert extension_names({"mlx_whisper": Misnamed}) == []
 
 
 @pytest.mark.parametrize("word, forms", [("services", {"service"}), ("install", {"installer"}),

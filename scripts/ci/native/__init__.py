@@ -1,6 +1,6 @@
 """The native modules' CI and release driver (docs/architecture.md D39, CONTRIBUTING "Native
 modules in CI"): every native module (a Rust crate, a Go program, an extension such as
-``extensions/kernels/``) declares itself in a ``ci.toml`` beside its sources; one
+``extensions/``) declares itself in a ``ci.toml`` beside its sources; one
 ``Native (<os>)`` job per OS runs the affected ones, and ``release.yml`` builds what their
 ``[release]`` tables name.
 

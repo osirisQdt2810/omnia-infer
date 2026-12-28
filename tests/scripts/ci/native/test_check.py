@@ -20,20 +20,21 @@ from tests.scripts.ci.native.conftest import FakeRunner
 
 # ---- running and failure aggregation ---------------------------------------------------------
 
+
 def test_run_runs_every_module_then_fails_for_any_failure(repo, monkeypatch, tmp_path, capsys):
     summary_file = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary_file))
-    runner = FakeRunner(failing={"extensions/kernels"})
+    runner = FakeRunner(failing={"extensions"})
     cli = NativeCli(root=repo, runner=runner)
 
     code = cli.main(["run", "--os", "macos", "--modules", ""])
 
     assert code == 1
-    assert runner.ran == ["extensions/kernels", "extensions/mlx", "native/rust/kv-keys"]
+    assert runner.ran == ["extensions", "native/python/kernels", "native/rust/kv-keys"]
     table = summary_file.read_text()
-    assert "| `extensions/kernels` | **FAIL** at test: `boom` |" in table
+    assert "| `extensions` | **FAIL** at test: `boom` |" in table
     assert "| `native/go/worker` | skipped (not on macos) | |" in table
-    assert "extensions/kernels: FAILED at test" in capsys.readouterr().out
+    assert "extensions: FAILED at test" in capsys.readouterr().out
 
 
 def test_run_passes_when_every_selected_module_passes(repo, monkeypatch):
@@ -41,9 +42,9 @@ def test_run_passes_when_every_selected_module_passes(repo, monkeypatch):
     runner = FakeRunner(failing={"native/rust/kv-keys"})
 
     code = NativeCli(root=repo, runner=runner).main(
-        ["run", "--os", "ubuntu", "--modules", json.dumps(["extensions/kernels"])])
+        ["run", "--os", "ubuntu", "--modules", json.dumps(["extensions"])])
 
-    assert (code, runner.ran) == (0, ["extensions/kernels"])
+    assert (code, runner.ran) == (0, ["extensions"])
 
 
 def test_the_module_runner_stops_a_module_at_its_first_failing_command(repo, tmp_path, capsys):
@@ -71,7 +72,7 @@ def test_commands_see_the_repository_the_module_and_a_scratch_folder(repo, tmp_p
         seen.update(cwd=cwd, **{k: env[k] for k in ("REPO", "MODULE", "OMNIA_CI_OUT", "EXE")})
         return 0
 
-    go = ModuleCatalog.discover(repo).modules()[2]
+    go = ModuleCatalog.discover(repo).modules()[1]
     ModuleRunner(repo, "windows", executor, scratch=tmp_path).run(go)
 
     assert seen["cwd"] == go.folder
@@ -88,7 +89,7 @@ def test_an_isolated_module_runs_in_a_venv_of_its_own(repo, tmp_path, monkeypatc
 
     env = ModuleRunner(repo, "ubuntu", scratch=tmp_path).environment(kernels)
 
-    venv = tmp_path / "extensions-kernels" / "venv"
+    venv = tmp_path / "extensions" / "venv"
     assert made == [venv]
     assert env["VIRTUAL_ENV"] == str(venv)
     assert env["PATH"].startswith(str(venv / ("Scripts" if sys.platform == "win32" else "bin")))
@@ -136,7 +137,7 @@ def test_toolchains_names_only_what_the_selected_modules_need(repo, monkeypatch,
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
 
     NativeCli(root=repo).main(["toolchains", "--os", "macos", "--modules",
-                               '["extensions/kernels"]'])
+                               '["extensions"]'])
     NativeCli(root=repo).main(["toolchains", "--os", "ubuntu", "--modules", ""])
     NativeCli(root=repo).main(["toolchains", "--os", "windows", "--modules", "[]"])
 

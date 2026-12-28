@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from omnia_infer.inference.serving.gateway.messages import GATEWAY_WIRE, Frame
+from omnia_infer.core.contracts.gateway.messages import GATEWAY_WIRE, Frame
 from tests.contracts.descriptor import DescriptorCheck
 
 CHECK = DescriptorCheck(GATEWAY_WIRE, "contracts/omnia/gateway/v1/gateway.descriptor.json",

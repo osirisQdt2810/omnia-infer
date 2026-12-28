@@ -13,9 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.core.wire import WireError
-from omnia_infer.inference.serving.routing.table import (
+from omnia_infer.core.contracts.routing.routes import (
     ROUTING_WIRE,
     AdmissionLimits,
     ModelRoutes,
@@ -27,6 +25,8 @@ from omnia_infer.inference.serving.routing.table import (
     ScorerWeight,
     WatchRequest,
 )
+from omnia_infer.core.contracts.wire import WireError
+from omnia_infer.core.home.tables import RoutingSettings
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "routing" / "v1"
 UPDATE = os.environ.get("OMNIA_INFER_UPDATE_GOLDEN") == "1"

@@ -11,7 +11,7 @@ import enum
 import json
 from pathlib import Path
 
-from omnia_infer.core.wire import ProtoJson
+from omnia_infer.core.contracts.wire import ProtoJson
 
 ROOT = Path(__file__).resolve().parents[2]
 #: Our scalar types -> their proto field type (every integer is uint32: D10, no 64-bit).

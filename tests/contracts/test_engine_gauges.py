@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.inference.agents.protocol import AGENT_WIRE
-from omnia_infer.inference.engines.gauges import EngineGauges
+from omnia_infer.core.contracts.agent.protocol import AGENT_WIRE
+from omnia_infer.core.contracts.engine.gauges import EngineGauges
 
 VECTORS = (Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "engine" / "v1"
            / "gauges")

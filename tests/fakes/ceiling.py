@@ -31,27 +31,6 @@ import time
 from pathlib import Path
 
 
-class _Running:
-    pid = 0
-
-    def __init__(self) -> None:
-        self.code = None
-
-    def poll(self):
-        return self.code
-
-    def terminate(self) -> None:
-        self.code = 0
-
-    kill = terminate
-
-    async def exited(self, within: float) -> bool:
-        return True
-
-    async def gone(self, within: float) -> bool:
-        return True
-
-
 def _free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -84,17 +63,17 @@ def _engines(args: argparse.Namespace) -> tuple[list[int], list[subprocess.Popen
 def _seed(container, ports: list[int], sequence_limit: int, depth: int):
     """One pool of the engines' replicas, ``fake`` on the CPU, its rooms ``depth`` deep."""
     from omnia_infer.client.schemas.values import Mode, ModelRef
+    from omnia_infer.coordinator.replicas.pool import ReplicaPool
     from omnia_infer.core.home.tables import RoutingSettings
-    from omnia_infer.inference.serving import WorkerPool
+    from tests.fakes.runs import serves
 
-    logs = Path(tempfile.mkdtemp(prefix="ceiling-"))
-    pool = WorkerPool("fake", 0, logs, launch_factory=lambda port, device, offload: None,
+    pool = ReplicaPool("fake", 0, launch_factory=lambda port, device, offload: None,
                       max_concurrency=sequence_limit, max_replicas=len(ports),
                       routing=RoutingSettings() if len(ports) > 1 else None,
                       fair_queues=container.tenancy)
     for port in ports:
-        worker, queue = pool._new_replica()
-        worker.port, worker._group = port, _Running()
+        replica, queue = pool._new_replica()
+        serves(replica, port)
         queue.depth = depth
     ref = ModelRef("fake", Mode.CPU)
     container.model_manager.register(ref, "text", pool, "cpu", "fake-engine")
@@ -108,7 +87,7 @@ def _seed(container, ports: list[int], sequence_limit: int, depth: int):
 def _key_locally(container, pool, directory: str) -> None:
     """0.19: the pool's replicas read as streaming KV events, its prompts keyed in the
     container's own tokenizer lanes (closed with it)."""
-    from omnia_infer.inference.serving.prompts import TokenizerFiles, TokenizerPool
+    from omnia_infer.router.prompts import TokenizerFiles, TokenizerPool
     from tests.fakes.gateway_cluster import key_locally
 
     container.tokenizer_pool = TokenizerPool()
@@ -116,8 +95,8 @@ def _key_locally(container, pool, directory: str) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
-    from omnia_infer.server.bootstrap.container import Container
-    from omnia_infer.server.bootstrap.runner import ServerRunner
+    from omnia_infer.bootstrap.container import Container
+    from omnia_infer.bootstrap.runner import ServerRunner
 
     home = Path(args.home) if args.home else Path(tempfile.mkdtemp(prefix="ceiling-home-"))
     home.mkdir(parents=True, exist_ok=True)

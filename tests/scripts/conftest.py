@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.deps import Manifest
+from omnia_infer.bootstrap.commands.tools.deps.manifest import Manifest
 
 WORKER = b"\x7fELF a worker"
-WHEEL = b"PK an extension wheel"
+WHEEL = b"PK another tool"
 KV = b"PK the kv wheel, published on PyPI"
 
 
@@ -21,7 +21,7 @@ def _sha(data: bytes) -> str:
 
 def kit_manifest(kv_url: str = "") -> Manifest:
     kv = (f'\n[[wheel]]\nid = "omnia-infer-kv"\norigin = "ours"\nsource = "native/rust/kv-keys"\n'
-          f'install_into = ["engine:mlx"]\nurl = "{kv_url}"\nsize = {len(KV)}\n'
+          f'install_into = ["extra:kv"]\nurl = "{kv_url}"\nsize = {len(KV)}\n'
           f'sha256 = "{_sha(KV)}"\nplatforms = ["macos-arm64"]\n'
           'bundle = "omnia-infer-1.1.0-macos-arm64"\n'
           'path = "wheels/omnia_infer_kv-0.1.0-cp310-abi3-macosx_11_0_arm64.whl"\n'
@@ -48,16 +48,14 @@ platforms = ["macos-arm64"]
 bundle = "omnia-infer-1.1.0-macos-arm64"
 path = "bin/worker"
 
-[[wheel]]
-id = "omnia-ext-x"
-origin = "ours"
-source = "extensions/x"
-install_into = ["engine:mlx"]
+[[artifact]]
+id = "tool-x"
+source = "native/x"
 size = {len(WHEEL)}
 sha256 = "{_sha(WHEEL)}"
 platforms = ["macos-arm64-metal"]
 bundle = "omnia-infer-1.1.0-macos-arm64"
-path = "wheels/omnia_ext_x-1.1.0-py3-none-any.whl"
+path = "bin/tool_x-1.1.0.bin"
 ''' + kv)
 
 
@@ -66,7 +64,7 @@ def built(tmp_path) -> Path:
     folder = tmp_path / "built"
     folder.mkdir()
     (folder / "some-name-the-module-chose").write_bytes(WORKER)
-    (folder / "omnia_ext_x-1.1.0-py3-none-any.whl").write_bytes(WHEEL)
+    (folder / "tool_x-1.1.0.bin").write_bytes(WHEEL)
     return folder
 
 

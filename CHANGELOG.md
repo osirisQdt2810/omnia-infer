@@ -1,5 +1,138 @@
 # Changelog
 
+## 1.8.0 (2026-12-28)
+
+The code has the shape of the way a request takes: one folder for each station, one folder for each
+engine (architecture D54). What a client, an operator or Omnia uses is as it was, but for what stands
+here. And Vietnamese speech that can be installed again, in 25 voices.
+
+### Added
+
+- **`guidance`, an option of an image model**: how closely a picture follows its prompt. Unset, it is what
+  it was: 0 for a model of at most 4 `steps`, 5 for one of more.
+- **VieNeu-TTS v3 Turbo** (`vieneu-tts-v3-turbo`): Vietnamese speech in 25 voices, 15 from the North, 2
+  from the Centre and 8 from the South, at 48 kHz, on the processor of a Mac, a Linux or a Windows
+  computer. About 100 MB to prepare and 520 MB to fetch; 1.5 GB of memory while it runs. A request names
+  a voice as it is written (`Phạm Tuyên`) or without its marks (`pham-tuyen`). Code, weights and voices
+  are under Apache-2.0. Only the preset voices are offered: none is taken from a recording.
+- **A model of your own may be of any kind.** A `[[models]]` block took `text`, `image` and `stt`; it takes
+  `embeddings`, `tts`, `vad` and `ocr` too.
+
+### Fixed
+
+- **NeMo transcribes a recording** (Nemotron Speech Streaming on a CUDA card), and a live stream at any
+  rate. Its pinned package list lacked PyAV, which both need, so every recording was answered `500` and
+  only a live stream at 16 kHz worked. A server that has prepared it is offered the update.
+- **No question to a llama.cpp model is lost any more on a connection that `llama-server` ends.** It
+  promises to keep a connection, and ends it right after a streamed reply; a question sent on it in that
+  moment was answered `500`, about one in a hundred with 32 at once. Each has a connection of its own
+  now. As before, a question that an engine has read is never sent to it a second time.
+- **Piper's Vietnamese voice can be fetched again** (`piper-vi_VN-vais1000-medium`). Its address meant the
+  newest state of the voices' repository, where the file was replaced in December: from then on every
+  release refused it for its checksum. It names a version now, with the bytes it always had.
+- **What the server says of an error names a file without its folders.** A request that could not be read
+  (no JSON, a field missing) was answered with the path of a source file; it says now what is wrong and
+  where: `the request cannot be read: body.model: Field required`. An engine of ours that failed, a model
+  that ran out of memory while it started and a preparation that `pip` gave up passed on words with paths
+  in them. The log has the whole: the model's, with the trace, or the server's, where a failed preparation
+  left no word before.
+- **An engine starts without waiting for the DNS.** Each of ours asked for this machine's name when it
+  opened its port, which nothing used; on a network with a slow DNS a model took seconds longer to load.
+- **A second machine's engines run this version's code after an upgrade**, as the server's own do: its
+  agent points them at it when it starts. They kept the worker code of the version that had prepared
+  them.
+- **A node agent that is told to stop ends, with Python 3.10 and 3.11 too.** Told in the moment it
+  registered with its coordinator, it went on for ever: a rolling upgrade or a service manager's stop
+  waited for it in vain.
+- **With several gateway workers, a node is no longer taken for lost because of another.** Connections to a
+  dead node that failed late counted against the node its model had moved to, and three of them made
+  that one lost, too. And a request whose model is unloaded while it waits is refused, never sent to the
+  port the model had.
+- **A request whose turn comes while its model is still loading waits for it.** A model that lost its
+  node, or whose engine crashed, may be started again before a request that waited has its turn; that one
+  went to the new engine at once, and was answered `503`.
+- **A silent minute no longer ends a voice-activity stream.** One that sent nothing for that long (a muted
+  microphone) was closed as soon as another recording called; it is kept for ten minutes, as long as a
+  recording may last.
+- **Your own `llama-server` serves a model you wrote by hand, too** (`init --llamacpp-binary`, a
+  `[[models]]` block with `engine = "llamacpp"`). Such a model was told no build was installed. Its own
+  `binary` option, where it has one, comes first.
+
+### Changed
+
+- **A Kokoro request that names no voice is spoken** with the model's own (its `voice` option,
+  `af_heart`); it was refused. A voice Kokoro does not have is the request's fault: `400`, where it was
+  `500`.
+- **A Piper voice's WAV carries that voice's own rate.** It said 22,050 Hz whatever the voice, so one of
+  16,000 Hz sounded too fast. The catalog's voice has 22,050 Hz and sounds as before.
+- **An option nobody knows is an error for every engine** when the model starts (`unknown option(s) ...;
+  known: ...`). Kokoro and Silero ignored one written under `[engines.<name>]`.
+- **On a Mac, Apple's Vision is an engine of its own** (`apple_vision`; it was a second reader inside
+  `rapidocr`): 10 MB to prepare instead of 110, and PP-OCRv6's 31 MB are fetched only where PP-OCRv6
+  reads. The request, the reply and the model's id are the same. A Mac that has prepared page reading
+  goes on without preparing anything. To read with PP-OCRv6 there (`OMNIA_INFER_OCR_READER=model`),
+  prepare and fetch the model with that set; back on 1.7.2, prepare it again.
+- **Voice activity offers an update once.** Its pinned package list is its own now, with the versions it
+  had; until you take the update it goes on as it is. MLX offers one for its new extension.
+- **Names in the logs are new**: a line's `logger` is the module it comes from, and modules have moved; a
+  model's log says `loaded (cpu, int8)` or `loaded (kokoro)`, and a voice's process is titled `omnia-infer:
+  speech synthesis`. An engine of ours is started by one command, `python -m omnia_infer.engines.worker`.
+- **A model takes a free port each time it loads**, and another one if somebody was faster; a server of one
+  process kept the first it had chosen, and a start failed while another program held it. `GET
+  /admin/status` says port 0 for a model that has not been loaded yet. Warming a model up (`POST
+  /admin/warm`) loads it and asks its engine nothing.
+- **The release kits are 1.8.0's**, with the Go gateway worker rebuilt. They hold that and omnia-infer's own
+  wheel: `omnia-kernels`, `omnia-ext-mlx` and `omnia-ext-vllm` are no packages of their own any more; what
+  they held comes with omnia-infer.
+
+### Removed
+
+- **VietTTS** (`viet-tts`, the engine `viet_tts`). Its package can no longer be installed, so no server
+  could prepare it. A request that names it is told to use `vieneu-tts-v3-turbo`, and a server whose
+  `config.toml` still names it says so when it starts.
+
+### Measured
+
+- **1.7.2 and 1.8.0 side by side**, each question to one and then to the other; the median. On a Mac (M4):
+  first word of a chat with Qwen3 4B 1,111 and 1,109 ms; a recording of 1 to 7 s with Whisper turbo 1,484
+  and 1,480 ms; a sentence with Kokoro 924 and 921 ms, with Piper 166 and 169 ms. On Linux with an NVIDIA
+  card: a recording 257 and 250 ms. The answers are the same.
+- **What the gateway adds to a first word**, on the Mac: 3.62 and 3.63 ms with one process and 8 chats at
+  once; 1.59 and 1.56 ms with four Go workers and 32 at once, at 3,564 and 3,630 requests a second. A
+  server of one process uses 0.7 MB more memory (1 %), one with four Python workers 17 MB less.
+- **VieNeu-TTS** on the Mac: loaded in 1.2 s; "cảm ơn" spoken in 0.2 s, a sentence of 4 s of sound in
+  0.8 s.
+- **Questions lost on a connection that `llama-server` ends**, of 1,500 streamed: with 32 at once through
+  four Python workers 23 before and none now, with 4 at once through four Go workers 8 and none.
+
+### Compatibility
+
+- Nothing to do for a client: the routes, bodies, error codes, scopes, metrics, commands, config keys,
+  environment variables and the five contracts are the same, but for the additions above;
+  `docs/openapi.json` differs from 1.7.2's in its version only. Of the files Omnia copies, only a class's
+  name in a comment has changed.
+- **Upgrading.** The first start points every prepared engine at the new code by itself; no engine is
+  prepared again and no weights are fetched. As for each minor version, a coordinator and its nodes are
+  upgraded together.
+- **Going back to 1.7.2** works: install it again, and its first start points the engines back. MLX as 1.8.0
+  has prepared it then runs without our kernels until it is prepared again, and so must page reading be on
+  a Mac.
+- **Python imports** from inside the package (`omnia_infer.inference`, `.server`, `.workers`) are gone: they
+  were never promised (D38). `omnia_infer.client` is where it was.
+
+### For contributors
+
+- The tree is the flow: `client`, `gateway`, `router`, `coordinator`, `agent`, `engines`, `library`, `core`,
+  `bootstrap`. An engine is `engines/<kind>/backends/<engine>/`, both of its halves in it, and found by its
+  place. CONTRIBUTING ("Code layout") has the tree, the rules and how to add a model, an engine, a kind, a
+  step of the request, a scorer.
+- A request takes the steps of the gateway's `Pipeline` (`gateway/pipeline/stages/`). A place for it is asked
+  for through `Admission` and held as a `Grant`, in one process and in a gateway worker alike.
+- A replica is what the coordinator holds of a running model; the process is the agent's (`EngineProcess`),
+  wherever it runs. "Worker" is our code inside an engine's environment, and a gateway worker.
+- `extensions/omnia_ext/` is the kernels and the MLX extension in one package, `extension.toml` its tested
+  versions; `scripts/build/wheels.py` is gone.
+
 ## 1.7.2 (2026-12-27)
 
 A call the engine refuses is refused, for vectors and pictures too; and a server's own pause loses

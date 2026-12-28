@@ -1,0 +1,187 @@
+"""llama.cpp's ``llama-server``: GGUF models, portable across every platform and mode.
+
+Its pinned builds are in ``pins.py``, generated from ``deploy/deps/manifest.toml`` (D39).
+
+Its context: ``-c`` tokens for the whole process, shared out over ``-np`` slots (one request to a
+slot), the KV cache stored as ``-ctk``/``-ctv`` say; what that cache takes is read from the GGUF's
+own header (``gguf_header``, ``kv_cache``).
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar, Optional
+
+from omnia_infer.client.schemas.values import Mode
+from omnia_infer.core.contracts.engine.gauges import EngineGauges
+from omnia_infer.core.contracts.engine.launch import WorkerLaunch
+from omnia_infer.core.devices.compatibility.checks import GlibcAtLeast
+from omnia_infer.core.devices.compatibility.environment import PlatformPattern
+from omnia_infer.core.errors import ConfigError
+from omnia_infer.engines.base import Batching, register_engine
+from omnia_infer.engines.builds.platforms import CUBLAS, PlatformBuild
+from omnia_infer.engines.builds.requirements import InstallPlan
+from omnia_infer.engines.text.backends.llamacpp.gguf_header import GgufError, GgufHeader
+from omnia_infer.engines.text.backends.llamacpp.kv_cache import KvCacheLayout
+from omnia_infer.engines.text.backends.llamacpp.options import LlamaCppOptions
+from omnia_infer.engines.text.backends.llamacpp.pins import BINARIES
+from omnia_infer.engines.text.base import TextEngine
+
+if TYPE_CHECKING:
+    from omnia_infer.core.devices import Device
+    from omnia_infer.core.devices.compatibility.environment import Environment
+    from omnia_infer.core.home.tables import ContextSettings
+    from omnia_infer.engines.launch import EngineEnv, ServedModel
+
+_MIB = 1024 * 1024
+#: ``gpu_layers`` for all of them: llama.cpp clamps it to what the model has.
+ALL_LAYERS = 999
+
+
+def _build(mode: Mode, archive: str, *platform: str, cublas: bool = False,
+           **more: Any) -> PlatformBuild:
+    """``archive``, a row of ``pins.py``, on ``platform`` (os, arch and what it runs on); with
+    ``cublas``, that beside it."""
+    os_name, arch = platform[:2]
+    steps = (BINARIES[archive], *((CUBLAS[os_name, arch],) if cublas else ()))
+
+    def plan(_env: "Environment") -> InstallPlan:
+        return InstallPlan(steps)
+
+    return PlatformBuild(mode, plan, PlatformPattern(*platform), **more)
+
+
+@register_engine("llamacpp")
+class LlamaCppEngine(TextEngine):
+    label: ClassVar[str] = "llama.cpp"
+    Options = LlamaCppOptions
+    #: One request to a slot, ``-np`` slots (``sequence_limit``).
+    batching: ClassVar[Batching] = Batching.SLOTS
+    #: Its ``/slots`` list (on by default; ``/metrics`` would need ``--metrics`` in its argv).
+    gauges: ClassVar[EngineGauges] = EngineGauges.slots()
+    #: ``llama-server`` promises to keep a connection, and ends it right after a streamed reply:
+    #: a request already on its way there would be lost.
+    keeps_connections: ClassVar[bool] = False
+
+    builds: ClassVar[tuple[PlatformBuild, ...]] = (
+        _build(Mode.CPU, "llamacpp-macos-arm64", "macos", "arm64"),
+        _build(Mode.CPU, "llamacpp-windows-x86_64", "windows", "x86_64"),
+        _build(Mode.CPU, "llamacpp-linux-x86_64", "linux", "x86_64"),
+        _build(Mode.GPU, "llamacpp-macos-arm64", "macos", "arm64", "metal"),
+        _build(Mode.GPU, "llamacpp-windows-x86_64-cuda", "windows", "x86_64", "cuda", cublas=True),
+        _build(Mode.GPU, "llamacpp-linux-x86_64-cuda", "linux", "x86_64", "cuda", cublas=True,
+               needs=(GlibcAtLeast("2.38"),), overridable_by="llamacpp"),
+        _build(Mode.GPU, "llamacpp-windows-x86_64-vulkan", "windows", "x86_64", "vulkan"),
+        _build(Mode.GPU, "llamacpp-linux-x86_64-vulkan", "linux", "x86_64", "vulkan"),
+    )
+
+    def launch(self, model: "ServedModel", device: "Device", env: "EngineEnv",
+               port: int) -> WorkerLaunch:
+        options = self.check_options(model)
+        source = (["-hf", options.hf_repo, *(["-hff", options.model] if options.model else [])]
+                 if options.hf_repo else ["-m", options.model])
+        binary = options.binary or self._server(env)
+        cache = model.kv_cache_type
+        argv = (binary, *source, "--host", "127.0.0.1", "--port",
+               str(port), "--alias", model.id, "-c",
+               str(model.ctx_size or options.ctx_size),
+               *(("-np", str(model.parallel)) if model.parallel else ()),
+               *(("-ctk", cache, "-ctv", cache) if cache else ()),
+               "-ngl", str(0 if device.backend == "cpu" else options.gpu_layers),
+               *model.server_args, *options.extra_args)
+        return WorkerLaunch(argv=tuple(argv),
+                           env={"LLAMA_CACHE": str(env.model_cache / "llama.cpp")},
+                           library_dirs=env.library_dirs)
+
+    @staticmethod
+    def _server(env: "EngineEnv") -> str:
+        """The ``llama-server`` of ``env``: an operator's own, or the one the install unpacked.
+
+        Raises:
+            ConfigError: no build of it was installed for this machine and mode.
+        """
+        if env.binary is None:
+            raise ConfigError("no llama.cpp build is installed for this machine: prepare the "
+                              "model's engine, or set [devices.operator_binaries] llamacpp")
+        return str(env.binary)
+
+    def can_offload(self, model: "ServedModel") -> bool:
+        return int(model.options.get("layers") or 0) > 0
+
+    def offloaded(self, model: "ServedModel", share: float) -> "ServedModel":
+        """Keep the last ``share`` of its layers in system RAM: ``-ngl`` takes the rest."""
+        layers = int(model.options["layers"])
+        return self._with_offload(model, share, gpu_layers=math.floor(layers * (1.0 - share)))
+
+    def sequence_limit(self, model: "ServedModel") -> int:
+        """Its slots: ``parallel``, else an ``-np`` in its server or extra arguments, else 1."""
+        return self._parallel(model, (*model.server_args, *model.options.get("extra_args", ())))
+
+    def context_tokens(self, model: "ServedModel") -> int:
+        """``-c`` shared out over the parallel slots: llama-server gives each of ``-np``'s slots
+        an equal part, and one request runs in one slot (Gemma's 16384 over two is 8192). A
+        unified KV cache (``-kvu``) lets one request use it whole."""
+        options = self.check_options(model)
+        args = (*model.server_args, *options.extra_args)
+        slots = 1 if self._unified(args) else self._parallel(model, args)
+        return (model.ctx_size or options.ctx_size) // slots
+
+    def unused_context(self, settings: "ContextSettings") -> tuple[str, ...]:
+        return ()
+
+    def trained_context(self, model: "ServedModel") -> int:
+        """``<arch>.context_length`` in its GGUF's header; 0 with no local file to read."""
+        header = self._header(model)
+        return header.context_length() if header is not None else 0
+
+    def kv_cache_mib(self, model: "ServedModel") -> Optional[int]:
+        """Its KV cache for ``-c`` over its slots, from its GGUF's header (``kv_cache``); None
+        with no local file, or a header lacking the attention shape."""
+        header = self._header(model)
+        layout = KvCacheLayout.from_header(header) if header is not None else None
+        if layout is None:
+            return None
+        options = self.check_options(model)
+        args = (*model.server_args, *options.extra_args)
+        total = layout.bytes_for(model.ctx_size or options.ctx_size, self._parallel(model, args),
+                                 unified=self._unified(args),
+                                 cache_type=model.kv_cache_type or "f16")
+        return math.ceil(total / _MIB)
+
+    def _header(self, model: "ServedModel") -> Optional[GgufHeader]:
+        options = self.check_options(model)
+        if options.hf_repo or not options.model:
+            return None
+        try:
+            return GgufHeader.read(Path(options.model))
+        except (OSError, GgufError):
+            return None
+
+    @staticmethod
+    def _unified(args: tuple[str, ...]) -> bool:
+        return "-kvu" in args or "--kv-unified" in args
+
+    @staticmethod
+    def _parallel(model: "ServedModel", args: tuple[str, ...]) -> int:
+        """Its slots: its own ``parallel``, else an ``-np`` among its arguments, else one.
+        Only the spaced form is read: llama-server refuses ``--parallel=N`` as an unknown
+        argument, so a model given one never starts."""
+        if model.parallel:
+            return model.parallel
+        for flag in ("-np", "--parallel"):
+            if flag in args:
+                try:
+                    return max(1, int(args[args.index(flag) + 1]))
+                except (IndexError, ValueError):
+                    return 1
+        return 1
+
+    def catalog_options(self, variant, mode, weights_dir) -> dict:
+        """Its GGUF, unless ``llama-server`` fetches it itself (``hf_repo``); in GPU mode, every
+        layer on the GPU."""
+        options = {"gpu_layers": ALL_LAYERS} if mode is Mode.GPU else {}
+        if variant.assets and "hf_repo" not in variant.options:
+            asset = variant.assets[0]
+            options["model"] = str(weights_dir / (asset.path or asset.name))
+        return options

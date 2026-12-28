@@ -18,7 +18,7 @@ home.
 
 A failure says why twice: an English reason on stderr (``omnia-infer: ...``), and one JSON line
 on stdout, ``{"event": "error", "code": "...", "message": "..."}``. Exit codes: 0 done; 1 refused
-or failed; 2 a usage mistake. The commands themselves live in ``server/bootstrap/commands/``.
+or failed; 2 a usage mistake. The commands themselves live in ``bootstrap/commands/``.
 """
 
 from __future__ import annotations
@@ -27,9 +27,9 @@ import argparse
 import json
 from typing import Optional, Sequence
 
+from omnia_infer.bootstrap.commands import COMMANDS, Command
+from omnia_infer.bootstrap.commands.base import Failure
 from omnia_infer.core.errors import ConfigError
-from omnia_infer.server.bootstrap.commands import COMMANDS, Command
-from omnia_infer.server.bootstrap.commands.subcommand import Failure
 
 
 class JsonErrorParser(argparse.ArgumentParser):

@@ -1,7 +1,7 @@
 """``IdentitySession``: one scripted session through a gateway, recorded as a transcript (0.18's
 byte-identity check for ``[gateway] workers = 1``).
 
-It seeds a :class:`~omnia_infer.server.bootstrap.container.Container` with pools whose replicas
+It seeds a :class:`~omnia_infer.bootstrap.container.Container` with pools whose replicas
 are :class:`GatedEngine` servers in this process (no model, deterministic replies), each set up
 to answer one way: a reply, a stream, ``queue_full``, a saturated ``429``, ``model_not_ready``,
 ``unknown_model``, and under tenancy ``rate_limited`` and a displacement. The script then runs
@@ -30,9 +30,10 @@ from typing import Any, Awaitable, Callable, Optional
 import httpx
 
 import omnia_infer
+from omnia_infer.bootstrap.commands.node.fake_engine.command import FakeEngineServer
 from omnia_infer.client.schemas.values import Mode, ModelRef
 from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.server.bootstrap.commands.node.fake_engine import FakeEngineServer
+from tests.fakes.runs import serves
 
 #: The tenancy session's table: one tenant held to a request a minute.
 TENANTS_TOML = '[tenants]\n\n[tenants."limited"]\nrequests_per_minute = 1\n'
@@ -71,30 +72,6 @@ class GatedEngine(FakeEngineServer):
                 "usage": {"prompt_tokens": 1, "total_tokens": 1}})
             return
         await super()._answer(writer, method, path, body)
-
-
-class _Running:
-    """A replica's run that ends only when it is stopped: the engine is served in this
-    process."""
-
-    pid = 0
-
-    def __init__(self) -> None:
-        self.code: Optional[int] = None
-
-    def poll(self) -> Optional[int]:
-        return self.code
-
-    def terminate(self) -> None:
-        self.code = 0
-
-    kill = terminate
-
-    async def exited(self, within: float) -> bool:
-        return True
-
-    async def gone(self, within: float) -> bool:
-        return True
 
 
 class IdentitySession:
@@ -142,18 +119,17 @@ class IdentitySession:
 
     async def _pool(self, model: str, logs: Path, *, kind: str = "text", concurrency: int = 4,
                     routing: Optional[RoutingSettings] = None) -> Any:
-        from omnia_infer.inference.serving import WorkerPool
+        from omnia_infer.coordinator.replicas.pool import ReplicaPool
 
         engine = GatedEngine(model=model, port=0)
         started = asyncio.Event()
         self._serving.append(asyncio.ensure_future(engine.serve(started)))
         await started.wait()
-        pool = WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None,
+        pool = ReplicaPool(model, 0, launch_factory=lambda port, device, offload: None,
                           max_concurrency=concurrency, routing=routing,
                           fair_queues=self.tenancy)
-        worker, _queue = pool._new_replica()
-        worker.port = engine.port
-        worker._group = _Running()
+        replica, _queue = pool._new_replica()
+        serves(replica, engine.port)
         self.container.model_manager.register(ModelRef(model, Mode.CPU), kind, pool, "cpu",
                                               "fake")
         self.engines[model] = engine
@@ -163,11 +139,11 @@ class IdentitySession:
     async def _cold(self, model: str, logs: Path) -> None:
         """A pool whose one replica is starting and never ready: a request waits for its
         start for a fifth of a second, then is answered ``model_not_ready``."""
-        from omnia_infer.inference.serving import WorkerPool
+        from omnia_infer.coordinator.replicas.pool import ReplicaPool
 
-        pool = WorkerPool(model, 0, logs, launch_factory=lambda port, device, offload: None)
-        worker, _queue = pool._new_replica()
-        worker._start = asyncio.get_running_loop().create_future()
+        pool = ReplicaPool(model, 0, launch_factory=lambda port, device, offload: None)
+        replica, _queue = pool._new_replica()
+        replica._start = asyncio.get_running_loop().create_future()
         self.container.model_manager.register(ModelRef(model, Mode.CPU), "text", pool, "cpu",
                                               "fake")
         pool.load_wait_seconds = 0.2
@@ -180,9 +156,9 @@ class IdentitySession:
             task.cancel()
         await asyncio.gather(*self._serving, return_exceptions=True)
         for pool in self.pools.values():
-            for worker in pool.workers:
-                if worker._start is not None and not worker._start.done():
-                    worker._start.cancel()
+            for replica in pool.replicas:
+                if replica._start is not None and not replica._start.done():
+                    replica._start.cancel()
 
     # --- the script --------------------------------------------------------------------------
     async def run(self, client: httpx.AsyncClient) -> list[dict]:

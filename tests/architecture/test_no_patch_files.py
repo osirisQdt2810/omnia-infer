@@ -1,6 +1,6 @@
 """No tracked file is a ``.patch`` or a ``.diff`` (D41, the 1.1 scope): kernels are real code
-in ``extensions/kernels/`` and an engine is extended through its own extension points
-(``extensions/<engine>/``), never by patching its sources."""
+in ``extensions/`` and an engine is extended through its own extension points
+(``extensions/omnia_ext/<engine>/``), never by patching its sources."""
 
 from __future__ import annotations
 

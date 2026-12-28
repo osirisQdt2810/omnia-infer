@@ -1,4 +1,4 @@
-"""Every checked-in pip lock under ``src/omnia_infer/inference/engines/locks/`` (§2.6):
+"""Every checked-in pip lock in an engine's ``locks/`` (§2.6):
 
 - never carries one machine's absolute path in a header comment -- this repo is public
   (``--custom-compile-command``, ``scripts/deps/lock_engines.py``);
@@ -17,7 +17,7 @@ import pytest
 
 from tests.helpers import LOCK_ENGINES as lock_engines
 
-_LOCK_PATHS = sorted(lock_engines.LOCKS.glob("*/*.txt"))
+_LOCK_PATHS = sorted(lock_engines.ENGINES.glob("*/backends/*/locks/*.txt"))
 _ABSOLUTE_PATH_MARKERS = ("/Users/", "/home/", "C:\\")
 _LOCAL_VERSION = re.compile(r"==\S+\+(cu\d+|cpu|rocm\w*)\b")
 

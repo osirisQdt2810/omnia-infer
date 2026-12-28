@@ -1,0 +1,21 @@
+"""Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
+(D39). llama.cpp's release archives (``[[binary]]``).
+
+    BINARIES   id -> BinaryRequirement
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Mapping
+
+from omnia_infer.engines.builds.requirements import BinaryRequirement
+
+BINARIES: Mapping[str, BinaryRequirement] = MappingProxyType({
+    "llamacpp-macos-arm64":
+        BinaryRequirement(
+            "https://example.org/llama-b1-bin-macos-arm64.tar.gz",
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            20,
+            "llama-b1/llama-server"),
+})

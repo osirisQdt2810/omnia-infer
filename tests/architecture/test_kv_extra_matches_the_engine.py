@@ -21,7 +21,7 @@ EXTRA = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
     "project"]["optional-dependencies"]["kv"]
 #: The extra's requirements an engine's lock also pins.
 TOKENIZER = [r for r in EXTRA if not r.startswith("omnia-infer-kv")]
-LOCKS = sorted((ROOT / "src/omnia_infer/inference/engines/locks/vllm").glob("*.txt"))
+LOCKS = sorted((ROOT / "src/omnia_infer/engines/text/backends/vllm/locks").glob("*.txt"))
 
 
 def _version(text: str) -> tuple[int, ...]:

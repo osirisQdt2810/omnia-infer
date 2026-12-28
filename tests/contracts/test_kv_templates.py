@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.inference.serving.prompts.render import ChatTemplate, Unsupported
+from omnia_infer.router.prompts.lanes.render import ChatTemplate, Unsupported
 
 jinja2 = pytest.importorskip("jinja2")
 

@@ -20,6 +20,14 @@ def test_writing_keeps_every_other_section(tmp_path):
     assert "[example]" in text
 
 
+def test_the_words_of_a_file_are_its_keys_and_the_words_of_its_texts(tmp_path):
+    config = tmp_path / "config.toml"
+    assert TomlTable.words(config) == set()
+    config.write_text('[a."b-c"]\nd = 1\ne = ["x_y", {f = "-text:g*, h.1@cpu"}]\n',
+                      encoding="utf-8")
+    assert TomlTable.words(config) == {"a", "b-c", "d", "e", "x_y", "f", "-text", "g", "h.1", "cpu"}
+
+
 def test_a_second_write_replaces_the_first(tmp_path):
     table = TomlTable(tmp_path / "config.toml", "example")
     table.write({"key": "a"})

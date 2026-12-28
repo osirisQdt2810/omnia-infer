@@ -15,7 +15,7 @@ from types import ModuleType
 from typing import ClassVar, Optional
 
 from omnia_infer import envs
-from omnia_infer.core.kv_keys.contract import KvKeys
+from omnia_infer.core.kv_keys.base import KvKeys
 from omnia_infer.core.kv_keys.pure import PythonKvKeys
 from omnia_infer.core.kv_keys.rust import RustKvKeys
 

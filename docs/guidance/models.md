@@ -35,6 +35,35 @@ in the Assistant's speech model picker; install one as any other model.
 No live model follows Vietnamese yet: Omnia transcribes a Vietnamese question once you have
 finished it, with Whisper.
 
+## Texts read aloud
+
+| Language | Model | Voices |
+|---|---|---|
+| English | `kokoro-82m` (about 360 MB) | 54 |
+| Vietnamese | `vieneu-tts-v3-turbo` (about 520 MB) | 25: 15 from the North, 2 from the Centre, 8 from the South |
+| Vietnamese, on a very small computer | `piper-vi_VN-vais1000-medium` (about 60 MB) | 1, plainer |
+
+Install each as any other model, in CPU mode. They run on the processor of a Mac, a Linux or a Windows
+computer and need no GPU. VieNeu-TTS takes about 1.5 GB of memory while it runs. On a recent Mac it says
+a short sentence in under half a second.
+
+A request names its voice. For VieNeu-TTS that is the voice's own name (`Phạm Tuyên`) or the name
+without its marks (`pham-tuyen`); without one, Phạm Tuyên speaks.
+
+| From | Women | Men |
+|---|---|---|
+| The North | Quỳnh Anh, Đoan Trang, Trúc Ly, Mai Anh, Ngọc Huyền, Ngọc Linh | Phạm Tuyên, Minh Đức, Hải Đăng, Adam bựa, Quốc Tuấn, Thanh Bình, Thiện Minh, Thiền Tâm Đức, Xuân Vĩnh |
+| The Centre | Ngọc Trân | Quang Sơn |
+| The South | Kim Thanh, Mỹ Duyên, Thục Đoan, Thùy Dung | Adam, Đức Trí, Minh Triết, Thái Sơn |
+
+If something sounds wrong:
+
+- **A single word is hard to make out**: ask for it again, since the model says a text a little
+  differently each time, or give it a word more ("con mèo" for "mèo").
+- **It is too fast or too slow**: a request's `speed` goes from 0.5 to 2; 1 is the voice's own pace.
+- **An English word in a Vietnamese text** is read as English. A whole English text is better left to
+  Kokoro.
+
 ## Text off a page
 
 PP-OCRv6 reads the text off a page: a scanned book page, a photo of one, or one page of a PDF. It
@@ -59,8 +88,8 @@ If the words come back wrong:
 - **Columns read across each other**: the gap between them was too narrow to see; crop the page
   to one column.
 - **To read with PP-OCRv6 on a Mac too** (it is the more accurate of the two on poor scans), set
-  `OMNIA_INFER_OCR_READER=model` before starting the server; `native` (or the default, `auto`)
-  uses macOS's.
+  `OMNIA_INFER_OCR_READER=model` before starting the server, then prepare and fetch the model once
+  more (about 110 and 31 MB); `native` (or the default, `auto`) uses macOS's.
 
 ## Speech or just noise
 
@@ -142,7 +171,7 @@ list does not have, as written. Omnia lists it under its `id`, and cannot change
 | Setting | Meaning |
 |---|---|
 | `id` | The name Omnia shows, and sends back when it asks for this model. Up to 64 letters, digits, `.`, `_` and `-`, starting with a letter or digit |
-| `kind` | `text`, `image` or `stt` (speech recognition) |
+| `kind` | `text`, `image`, `embeddings`, `stt` (speech recognition), `tts` (speech), `vad` (voice activity) or `ocr` (text off a page) |
 | `engine` | What runs the model (see below) |
 | `required_mib` | GPU memory the model needs, so it only starts where there is room |
 | `probe` | `cpu` runs it on the processor while the other models use the GPU |
@@ -153,7 +182,7 @@ list does not have, as written. Omnia lists it under its `id`, and cannot change
 | `mlx` | Mac | An MLX model from Hugging Face, such as those under `mlx-community` | `max_tokens` |
 | `vllm` | NVIDIA, AMD | A Hugging Face model | `max_model_len`, `gpu_memory_utilization`, `memory_margin_gib` |
 | `llamacpp` | Every platform | A local `.gguf` file, or `hf_repo = "<repo>:<quantization>"` instead. With both, `model` names a file in that repo | `ctx_size`, `gpu_layers`, `binary` |
-| `diffusers` | NVIDIA, AMD (Mac and CPU untried) | A Hugging Face image model | `steps`, `cpu_offload` |
+| `diffusers` | NVIDIA, AMD (Mac and CPU untried) | A Hugging Face image model | `steps`, `guidance`, `cpu_offload` |
 
 The engine runs in the environment `models prepare` installed for it when a pinned model already
 uses it; otherwise install it into omnia-infer's own environment first (for example

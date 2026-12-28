@@ -44,8 +44,8 @@ environment_variables: dict[str, Callable[[], Any]] = {
     "OMNIA_INFER_GATEWAY_WORKER": lambda: _choice("OMNIA_INFER_GATEWAY_WORKER",
                                                   ("python", "go"), ""),
     # A folder holding released artifacts by file name, read before any download (an offline
-    # host): the native gateway worker's binary and our own wheels (an engine's extension,
-    # D41; also how an unreleased build is tried). "" (unset): download.
+    # host): the native gateway worker's binary (also how an unreleased build is tried).
+    # "" (unset): download.
     "OMNIA_INFER_ARTIFACTS_DIR": lambda: _str("OMNIA_INFER_ARTIFACTS_DIR"),
     # ── sounds G2P (1.2, D46) ── where a phoneme model's reference phonemes come from: "espeak"
     # (espeak-ng, the alphabet the phoneme recogniser was trained on), "cmudict" (the CMU
@@ -56,21 +56,20 @@ environment_variables: dict[str, Callable[[], Any]] = {
     # (``WebSocket /v1/audio/stream``): "native" (the engine's own cache-aware streaming, e.g.
     # parakeet-mlx's), "redecode" (omnia-infer's own: the model's offline pass over the audio
     # so far, any engine) or "auto" (the default: native where the engine has one, else
-    # redecode). "native" where there is none says so in the model's log and redecodes. Put on
-    # the speech worker's command line as --streaming when a model starts.
+    # redecode). "native" where there is none says so in the model's log and redecodes. The
+    # model's worker is told it when it starts.
     "OMNIA_INFER_STT_STREAMING": lambda: _choice("OMNIA_INFER_STT_STREAMING",
                                                  ("auto", "native", "redecode"), "auto"),
     # ── text recognition (1.6, D51) ── which reader an OCR model's worker reads pages with:
     # "native" (the platform's own: Apple's Vision framework on macOS), "model" (PP-OCRv6 on ONNX
     # Runtime, every platform) or "auto" (the default: native where it loads, else model).
-    # "native" where there is none says so in the model's log and reads with the model. Put on
-    # the worker's command line as --reader when a model starts.
+    # "native" where there is none says so in the model's log and reads with the model. The
+    # model's worker is told it when it starts.
     "OMNIA_INFER_OCR_READER": lambda: _choice("OMNIA_INFER_OCR_READER",
                                               ("auto", "native", "model"), "auto"),
-    # ── voice activity (1.7, D52) ── which detector a voice-activity model's worker listens with:
-    # "silero" (Silero VAD on ONNX Runtime, every platform) or "auto" (the default: the first
-    # that runs on this machine). Put on the worker's command line as --detector when a model
-    # starts.
+    # ── voice activity (1.7, D52) ── retired in 1.8: a detector is an engine now
+    # (engines/vad/), and "silero" was the only one this could name. Nothing reads it; it is
+    # accepted until 2.0, as an environment variable's promise says (D38).
     "OMNIA_INFER_VAD_DETECTOR": lambda: _choice("OMNIA_INFER_VAD_DETECTOR",
                                                 ("auto", "silero"), "auto"),
 }

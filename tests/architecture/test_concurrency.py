@@ -17,15 +17,15 @@ from tests.architecture.source_tree import SourceTree, synthetic_tree
 
 TREE = SourceTree()
 #: The hot path and the control loops: one event loop each, no threads.
-ONE_LOOP = ("server/api/", "server/services/", "inference/serving/", "inference/agents/",
-            "inference/bench/", "server/bootstrap/listener.py", "server/bootstrap/gateway/",
-            "server/bootstrap/gateway_workers/", "server/bootstrap/commands/node/gateway.py")
+ONE_LOOP = ("agent/", "coordinator/", "gateway/", "router/", "bootstrap/listener.py",
+            "bootstrap/shapes/", "bootstrap/commands/node/gateway/command.py",
+            "bootstrap/commands/tools/bench/")
 #: Modules that start threads or pools of their own.
 THREADED = frozenset({"threading", "_thread", "concurrent", "multiprocessing"})
 #: The one exception, and why: CPU-bound Python (rendering a chat template, tokenising) goes to
 #: processes of its own, never to a thread (§6.13 rule 3, D31). Nothing else on the hot path
 #: may join it.
-EXCEPTIONS = {"inference/serving/prompts/pool.py": "§6.13 rule 3, D31: the tokenizer lanes, "
+EXCEPTIONS = {"router/prompts/lanes/pool.py": "§6.13 rule 3, D31: the tokenizer lanes, "
                                                    "a spawn process pool"}
 
 
@@ -43,20 +43,19 @@ def test_the_hot_path_starts_no_thread():
 
 def test_the_check_reports_a_planted_thread(tmp_path):
     tree = synthetic_tree(tmp_path, {
-        "__init__.py": "", "server/__init__.py": "", "server/api/__init__.py": "",
-        "server/api/x.py": "import threading\n",
-        "inference/__init__.py": "", "inference/serving/__init__.py": "",
-        "inference/serving/y.py": "def f():\n    from concurrent.futures import "
-                                  "ThreadPoolExecutor\n",
-        "inference/serving/z.py": "import asyncio\nasync def f():\n"
-                                  "    await asyncio.to_thread(print)\n",
-        "workers/__init__.py": "", "workers/w.py": "import threading\n",
-        "inference/serving/prompts/__init__.py": "",
-        "inference/serving/prompts/pool.py": "def f():\n    import multiprocessing\n",
-        "inference/serving/prompts/keyer.py": "import concurrent.futures\n"})
+        "__init__.py": "", "gateway/__init__.py": "", "gateway/x.py": "import threading\n",
+        "coordinator/__init__.py": "",
+        "coordinator/y.py": "def f():\n    from concurrent.futures import ThreadPoolExecutor\n",
+        "coordinator/z.py": "import asyncio\nasync def f():\n"
+                            "    await asyncio.to_thread(print)\n",
+        "engines/__init__.py": "", "engines/worker/__init__.py": "",
+        "engines/worker/w.py": "import threading\n",
+        "router/__init__.py": "", "router/prompts/__init__.py": "",
+        "router/prompts/lanes/pool.py": "def f():\n    import multiprocessing\n",
+        "router/prompts/keyer.py": "import concurrent.futures\n"})
     assert len(threads_on_the_loop(tree)) == 3
 
 
 def test_the_exception_is_one_module_with_its_reason():
-    assert list(EXCEPTIONS) == ["inference/serving/prompts/pool.py"]
+    assert list(EXCEPTIONS) == ["router/prompts/lanes/pool.py"]
     assert all(reason for reason in EXCEPTIONS.values())

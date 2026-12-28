@@ -1,0 +1,49 @@
+"""Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
+(D39). What several engines are built with: the shared CUDA libraries (upstream
+``[[wheel]]`` rows), the python-build-standalone builds (``[[python]]``), our other
+artifacts (``[[artifact]]``) and the source tarballs (``[[source]]``).
+
+    GPU_LIBS        id -> GpuLibsRequirement
+    PYTHON_BUILDS   (major, minor) -> (full version, {target triple: (url, size, sha256)})
+    ARTIFACTS       id -> (url, size, sha256), every other [[artifact]]
+    SOURCES         id -> (url, size, sha256)
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Mapping
+
+from omnia_infer.engines.builds.requirements import GpuLibsRequirement
+
+GPU_LIBS: Mapping[str, GpuLibsRequirement] = MappingProxyType({
+    "cublas-linux-x86_64":
+        GpuLibsRequirement(
+            "12.8",
+            "https://example.org/nvidia_cublas_cu12-12.8.4.1-py3-none-manylinux_2_27_x86_64.whl",
+            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            30),
+})
+
+PYTHON_BUILDS: Mapping[tuple[int, int], tuple[str, Mapping[str, tuple[str, int, str]]]] = (
+    MappingProxyType({
+        (3, 13): ("3.13.18", MappingProxyType({
+            "aarch64-apple-darwin": (
+                "https://example.org/"
+                "cpython-3.13.18%2B20261201-aarch64-apple-darwin-install_only.tar.gz",
+                10, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        })),
+    })
+)
+
+ARTIFACTS: Mapping[str, tuple[str, int, str]] = MappingProxyType({
+    "other-artifact": (
+        "https://example.org/v1.1.0/other-artifact.tar.gz",
+        43, "7777777777777777777777777777777777777777777777777777777777777777"),
+})
+
+SOURCES: Mapping[str, tuple[str, int, str]] = MappingProxyType({
+    "upstream-src": (
+        "https://example.org/upstream-0.1.tar.gz",
+        44, "8888888888888888888888888888888888888888888888888888888888888888"),
+})

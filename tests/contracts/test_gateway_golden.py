@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
-from omnia_infer.core.wire import WireError
-from omnia_infer.inference.serving.gateway.messages import (
+from omnia_infer.core.contracts.admission.grant import Outcome
+from omnia_infer.core.contracts.admission.refusals import RefusalReason
+from omnia_infer.core.contracts.gateway.messages import (
     GATEWAY_WIRE,
     Admit,
     Admitted,
@@ -30,20 +30,21 @@ from omnia_infer.inference.serving.gateway.messages import (
     Hello,
     MetricsPull,
     MetricsSnapshot,
-    Outcome,
     Ping,
     Pong,
     PromptInput,
     Ready,
-    RefusalReason,
     Refused,
     Release,
     Resolve,
     Resolved,
-    RouteDigest,
     StreamEnded,
     Welcome,
 )
+from omnia_infer.core.contracts.routing.digest import RouteDigest
+from omnia_infer.core.contracts.wire import WireError
+from omnia_infer.core.telemetry.merge import Label, MetricFamily, MetricSample
+from omnia_infer.router.request import RouteRequest
 
 VECTORS = Path(__file__).resolve().parents[2] / "contracts" / "conformance" / "gateway" / "v1"
 UPDATE = os.environ.get("OMNIA_INFER_UPDATE_GOLDEN") == "1"
@@ -134,9 +135,9 @@ def test_every_member_travels_in_a_frame_and_back(message):
 
 
 def test_a_digest_carries_its_route_request_exactly():
-    request = DIGEST.request()
+    request = RouteRequest.of_digest(DIGEST)
     assert request.chunks == (0x8a1f00c3d2e4b5a6, 0xff) and request.blocks == (0x0123456789abcdef,)
-    assert type(DIGEST).of(request) == DIGEST
+    assert request.digest() == DIGEST
     assert FLOW.flow().tenant == "team-a" and type(FLOW).of(FLOW.flow()) == FLOW
 
 

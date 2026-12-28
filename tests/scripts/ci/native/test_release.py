@@ -43,7 +43,7 @@ def write(root: Path, folder: str, text: str) -> None:
 def repo(tmp_path):
     write(tmp_path, "native/go/worker", BUNDLED)
     write(tmp_path, "native/rust/kv-keys", PYPI)
-    write(tmp_path, "extensions/plain", 'toolchain = "python"\nos = ["ubuntu"]\n')
+    write(tmp_path, "native/go/plain", 'toolchain = "python"\nos = ["ubuntu"]\n')
     (tmp_path / "src" / "omnia_infer").mkdir(parents=True)
     (tmp_path / "src" / "omnia_infer" / "__init__.py").write_text('__version__ = "1.1.0"\n')
     return tmp_path
@@ -55,8 +55,8 @@ def test_the_checkouts_descriptors_release_the_kits_and_kv_keys_on_its_own_tag()
     catalog = ModuleCatalog.discover(ROOT)
     releases = {module.name: module.release for module in catalog.modules()}
 
-    assert all(releases[name].bundle for name in (
-        "native/go/gateway-worker", "extensions/kernels", "extensions/mlx", "extensions/vllm"))
+    assert releases["native/go/gateway-worker"].bundle
+    assert releases["extensions"] is None, "it ships inside omnia-infer's own wheel"
     kv = releases["native/rust/kv-keys"]
     assert (kv.bundle, kv.pypi.tag, kv.pypi.sdist) == ((), "kv-keys", True)
     assert {target.os for target in kv.pypi.targets} == set(OSES)

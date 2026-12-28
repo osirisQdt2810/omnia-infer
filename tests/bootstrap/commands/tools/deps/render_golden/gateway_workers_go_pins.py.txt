@@ -1,0 +1,28 @@
+"""Generated from ``deploy/deps/manifest.toml`` by ``omnia-infer deps generate``: do not edit
+(D39). The native gateway worker's binaries (``[[artifact]]``, 1.1) and the release kits they
+ship in (``[[bundle]]``).
+
+    BUNDLES         id -> PinnedBundle, one platform's release kit
+    GATEWAY_WORKER  platform (<os>-<arch>) -> BundleMember
+"""
+
+from __future__ import annotations
+
+from types import MappingProxyType
+from typing import Mapping
+
+from omnia_infer.gateway.workers.go.release_kit import BundleMember, PinnedBundle
+
+BUNDLES: Mapping[str, PinnedBundle] = MappingProxyType({
+    "omnia-infer-1.1.0-macos-arm64":
+        PinnedBundle("1.1.0", "https://example.org/v1.1.0/omnia-infer-1.1.0-macos-arm64.zip"),
+})
+
+GATEWAY_WORKER: Mapping[str, BundleMember] = MappingProxyType({
+    "macos-arm64":
+        BundleMember(
+            BUNDLES["omnia-infer-1.1.0-macos-arm64"],
+            "bin/gateway-worker-1.1.0-darwin-arm64",
+            "2222222222222222222222222222222222222222222222222222222222222222",
+            9),
+})

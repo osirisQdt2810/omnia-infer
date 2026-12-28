@@ -1,5 +1,5 @@
 """The ``omnia-infer`` command line (``cli.py``), driven through ``token``; each other command
-has its own tests under ``tests/server/bootstrap/commands/``."""
+has its own tests under ``tests/bootstrap/commands/``."""
 
 from __future__ import annotations
 

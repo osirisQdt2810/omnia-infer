@@ -15,8 +15,10 @@ import argparse
 import json
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Optional, Sequence
+
+from tests.fakes.listener import Listener
 
 #: The KV cache one request takes, as a share: the gauge follows the requests held.
 _KV_PER_REQUEST = 1 / 16
@@ -37,7 +39,7 @@ class FakeEngineServer:
         self.cancelled = 0
         self._lock = threading.Lock()
         self._began = time.monotonic()
-        self._server = ThreadingHTTPServer(("127.0.0.1", port), self._handler())
+        self._server = Listener(("127.0.0.1", port), self._handler())
         self._server.daemon_threads = True
 
     @property
@@ -168,6 +170,7 @@ class FakeEngineServer:
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m tests.fakes.engine_server")
+    parser.add_argument("--owner", help="the test run it belongs to (tests/conftest.py)")
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--model", default="fake")
     parser.add_argument("--load-seconds", type=float, default=0.0)

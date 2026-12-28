@@ -21,7 +21,7 @@ def test_each_kit_holds_omnia_infers_wheel_its_members_and_a_bundle_json(tmp_pat
                                           "omnia-infer-1.1.0-macos-arm64.zip"]
     with zipfile.ZipFile(kits[1]) as mac:
         assert mac.namelist() == ["bundle.json", "bin/worker",
-                                  "wheels/omnia_ext_x-1.1.0-py3-none-any.whl",
+                                  "bin/tool_x-1.1.0.bin",
                                   "wheels/omnia_infer-1.1.0-py3-none-any.whl"]
         assert mac.read("bin/worker") == WORKER
         assert mac.getinfo("bin/worker").external_attr >> 16 == 0o100755
@@ -45,9 +45,9 @@ def test_a_kit_depends_on_its_members_alone(tmp_path, built, package_wheel):
 
 
 def test_a_member_no_module_built_is_refused(tmp_path, built, package_wheel):
-    (built / "omnia_ext_x-1.1.0-py3-none-any.whl").write_bytes(b"PK a stale build")
+    (built / "tool_x-1.1.0.bin").write_bytes(b"PK a stale build")
 
-    with pytest.raises(KitError, match="wheel:omnia-ext-x: no module's \\[release\\] bundle"):
+    with pytest.raises(KitError, match="artifact:tool-x: no module's \\[release\\] bundle"):
         KitBuilder(kit_manifest(), built).build("1.1.0", package_wheel, tmp_path / "dist")
 
 

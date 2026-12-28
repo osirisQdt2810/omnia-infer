@@ -1,0 +1,25 @@
+"""The gateway worker's implementations (1.1, D44): one contract, ``PROCESS.md``, and the
+executables that keep it. A multi-process gateway depends only on ``GatewayWorker``, chosen by
+``GatewayWorkerSelector``.
+
+    selector.py  GatewayWorkerSelector: the test command, else OMNIA_INFER_GATEWAY_WORKER, else
+                 ``[gateway] worker``; Python whenever the native worker cannot be had
+    python/      PythonGatewayWorker (omnia-infer's own, the default and the fallback),
+                 CommandGatewayWorker (the executable a test names)
+    go/          GoGatewayWorker: the native worker, this platform's pinned build of this version,
+                 fetched once and verified
+    fleet.py     Starts them, watches them, and replaces one that breaks.
+    handoff.py   Lets all of them listen on the same public port.
+    base.py      What a gateway process must do, whatever language it is written in.
+"""
+
+from omnia_infer.gateway.workers.base import GatewayWorker
+from omnia_infer.gateway.workers.go import GoGatewayWorker
+from omnia_infer.gateway.workers.python import (
+    CommandGatewayWorker,
+    PythonGatewayWorker,
+)
+from omnia_infer.gateway.workers.selector import GatewayWorkerSelector
+
+__all__ = ["CommandGatewayWorker", "GatewayWorker", "GatewayWorkerSelector", "GoGatewayWorker",
+           "PythonGatewayWorker"]

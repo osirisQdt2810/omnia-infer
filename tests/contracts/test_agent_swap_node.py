@@ -22,28 +22,28 @@ from pathlib import Path
 import pytest
 
 import omnia_infer
-from omnia_infer.core.home import HomeLayout
-from omnia_infer.core.process.loopback_port import LoopbackPort
-from omnia_infer.core.process.tree import ProcessTree
-from omnia_infer.inference.agents import LoadOrder
-from omnia_infer.inference.agents.coordinator import (
+from omnia_infer.bootstrap.commands.node.agent.command import AgentCommand
+from omnia_infer.bootstrap.listener import SideListener
+from omnia_infer.coordinator.agents import (
     AgentDirectory,
     AgentSpec,
     NodeRoutes,
     NodeTerms,
 )
-from omnia_infer.inference.agents.protocol import (
+from omnia_infer.coordinator.agents.listener.app import AgentApp
+from omnia_infer.coordinator.agents.listener.control import AgentControl, NodeTokens
+from omnia_infer.core.contracts.agent.messages import LoadOrder
+from omnia_infer.core.contracts.agent.protocol import (
     AGENT_WIRE,
     REPLICA_HEADER,
     SECRET_ENV,
     UNSENT_HEADER,
 )
-from omnia_infer.inference.engines import HostPaths, WorkerLaunch
-from omnia_infer.server.api.agent_app import AgentApp
-from omnia_infer.server.bootstrap.commands.node.agent import AgentCommand
-from omnia_infer.server.bootstrap.listener import SideListener
-from omnia_infer.server.services.agent_control import AgentControl, NodeTokens
-from omnia_infer.server.services.tenancy.tokens import TokenStore
+from omnia_infer.core.contracts.engine.launch import HostPaths, WorkerLaunch
+from omnia_infer.core.home import HomeLayout
+from omnia_infer.core.home.tokens import TokenStore
+from omnia_infer.core.process.base import ProcessTree
+from omnia_infer.core.process.loopback_port import LoopbackPort
 from tests.fakes.nodes import Certificates
 from tests.helpers import free_port, gpu, until
 
@@ -56,9 +56,11 @@ class Coordinator:
     """A coordinator's nodes' side, in this process: a directory, the TLS listener, the routes."""
 
     def __init__(self, folder: Path) -> None:
-        from omnia_infer.devices import MachineProbe
-        from omnia_infer.devices import probes as _probes  # noqa: F401 - as Container does
-        from omnia_infer.devices.machine import Environment
+        from omnia_infer.core.devices import MachineProbe
+        from omnia_infer.core.devices.base import device_probes
+
+        device_probes()
+        from omnia_infer.core.devices.compatibility.environment import Environment
 
         self.certs = Certificates(folder / "certs")
         self.home = HomeLayout(folder / "gateway")
@@ -144,18 +146,17 @@ async def test_a_node_agent_keeps_the_protocol(coordinator, tmp_path):
         order, run = _place(coordinator, session, port)
         await asyncio.wait_for(run.ready(), START)
         target = run.target
-        response = await target.client.get(target.url("/v1/models"),
-                                           headers=dict(target.headers()))
+        models = target.base_url + "/v1/models"
+        response = await target.client.get(models, headers=dict(target.headers))
         node_models = HomeLayout(tmp_path / "node").model_cache
         assert response.status_code == 200
         assert response.json()["data"][0]["id"] == f"{node_models}{os.sep}m"
 
         # Its proxy takes only this epoch's data token, and says unsent for a run it lacks.
-        wrong = {**target.headers(), "Authorization": "Bearer not-the-token"}
-        assert (await target.client.get(target.url("/v1/models"),
-                                        headers=wrong)).status_code == 401
-        other = {**target.headers(), REPLICA_HEADER: "x#9/1"}
-        refused = await target.client.get(target.url("/v1/models"), headers=other)
+        wrong = {**target.headers, "Authorization": "Bearer not-the-token"}
+        assert (await target.client.get(models, headers=wrong)).status_code == 401
+        other = {**target.headers, REPLICA_HEADER: "x#9/1"}
+        refused = await target.client.get(models, headers=other)
         assert refused.status_code == 503 and refused.headers[UNSENT_HEADER] == "1"
 
         # Cut off for three leases: it unloads everything and keeps registering.
@@ -185,4 +186,3 @@ async def test_a_revoked_token_is_exit_2(coordinator, tmp_path):
 async def test_a_node_without_its_token_is_exit_2(coordinator, tmp_path):
     tree = _agent(tmp_path, coordinator, "not-a-node-token")
     assert await tree.exited(within=START) and tree.poll() == 2
-

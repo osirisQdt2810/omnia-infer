@@ -18,21 +18,22 @@ import time
 
 import pytest
 
+from omnia_infer.bootstrap.listener import SideListener
 from omnia_infer.client.schemas.values import Mode, ModelRef
-from omnia_infer.core.home.tables import RoutingSettings
-from omnia_infer.inference.agents.coordinator import AgentDirectory
-from omnia_infer.inference.serving.publisher import RoutePublisher
-from omnia_infer.inference.serving.routing import ReplicaCount, RouteChooser, Saturated
-from omnia_infer.inference.serving.routing.table import (
+from omnia_infer.coordinator.agents import AgentDirectory
+from omnia_infer.coordinator.agents.listener.app import AgentApp
+from omnia_infer.coordinator.agents.listener.control import AgentControl, RunSecret
+from omnia_infer.coordinator.publisher import RoutePublisher
+from omnia_infer.core.contracts.admission.refusals import Saturated
+from omnia_infer.core.contracts.routing.routes import (
     AdmissionLimits,
     ModelRoutes,
     RouteProfile,
     RouteReplica,
     RouteState,
 )
-from omnia_infer.server.api.agent_app import AgentApp
-from omnia_infer.server.bootstrap.listener import SideListener
-from omnia_infer.server.services.agent_control import AgentControl, RunSecret
+from omnia_infer.core.home.tables import RoutingSettings
+from omnia_infer.router import ReplicaCount, RouteChooser
 
 READER_COMMAND_ENV = "OMNIA_INFER_ROUTE_READER_COMMAND"
 SECRET_ENV = "OMNIA_INFER_ROUTE_SECRET"
