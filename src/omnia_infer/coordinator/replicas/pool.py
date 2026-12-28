@@ -404,8 +404,8 @@ class ReplicaPool:
             QueueFull: every room is full, or its wait for a slot timed out (``Displaced``).
             LoadTimeout: no replica started in time.
             Saturated: its profile refuses a saturated pool (``saturation = "enforce"``).
-            Unsent: (``resend_unsent``) its agent was lost, or its replica ended while it
-                waited.
+            Unsent: its replica ended while it waited, and is loading again; or
+                (``resend_unsent``) is not, or its agent was lost.
             ConnectionError: its replica ended while it waited, and nothing is sent again here.
         """
         try:
@@ -413,10 +413,14 @@ class ReplicaPool:
             began = time.perf_counter()
             await queue.take_slot(flow)
             self.meter.waited("slot", time.perf_counter() - began)
-            if not replica.running:  # never its old port: another listener may own it by now
+            # The run it waited for may have ended, and its port be another listener's by now. The
+            # replica's next run answers nobody while it loads: that one is waited for.
+            if not replica.running or replica.starting:
                 queue.free_slot()
                 over = f"{replica.replica_id} ended while the request waited"
-                raise Unsent(over) if self.resend_unsent else ConnectionError(over)
+                if replica.starting or self.resend_unsent:
+                    raise Unsent(over)
+                raise ConnectionError(over)
             return PoolGrant(self, replica, queue, predicted)
         except AgentLost as exc:
             self.changed()

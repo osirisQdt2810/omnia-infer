@@ -3,6 +3,8 @@ settled; what the grant says of it, and how it settles the ends a send can have.
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from omnia_infer.coordinator.replicas.pool import ReplicaPool, Unsent
@@ -49,6 +51,35 @@ async def test_a_stream_counts_until_it_ends(tmp_path, monkeypatch, fair, held):
     grant.stream_ended()
     grant.stream_ended()
     assert (replica.streams, room._streams, room._free) == (0, 0, 2)
+
+
+@pytest.mark.parametrize("fair, held", [(True, 1), (False, 0)])
+async def test_a_stream_that_ends_twice_ends_no_other(tmp_path, monkeypatch, fair, held):
+    """As ``Grant`` promises: the second time, nothing."""
+    FakeRuns(monkeypatch)
+    pool = _pool(tmp_path, fair_queues=fair)
+    grants = [await pool.admit(CountingPlace(), None, None, Flow("team-a") if fair else None)
+              for _stream in range(2)]
+    for grant in grants:
+        grant.settle(Outcome.STREAMING)
+    grants[0].stream_ended()
+    grants[0].stream_ended()
+    [replica], [room] = pool.replicas, pool._queues
+    assert (replica.streams, room._streams, room._free) == (1, held, 2 - held)
+
+
+@pytest.mark.parametrize("outcome", [Outcome.DONE, Outcome.STREAMING, Outcome.FAILED])
+async def test_a_replica_is_idle_from_the_end_of_a_request_not_its_start(tmp_path, monkeypatch,
+                                                                        outcome):
+    """Else one long answer would have it unloaded for idling the moment it is given."""
+    FakeRuns(monkeypatch)
+    pool = _pool(tmp_path)
+    grant = await pool.admit(CountingPlace(), None, None)
+    [replica] = pool.replicas
+    replica._last_used -= 600.0
+    assert replica.idle_seconds() >= 600.0
+    grant.settle(outcome)
+    assert replica.idle_seconds() < 60.0
 
 
 async def test_a_reply_that_is_no_stream_has_no_end_to_tell(tmp_path, monkeypatch):
@@ -105,10 +136,14 @@ async def test_a_late_failure_counts_against_the_node_the_request_went_to(tmp_pa
     assert (dead.told, healthy.told) == (["unreachable"], [])
 
 
-@pytest.mark.parametrize("resend, raised", [(True, Unsent), (False, ConnectionError)])
-async def test_a_replica_ended_while_waiting_gets_nothing(tmp_path, monkeypatch, resend, raised):
-    """Never sent to its old port, which another listener may own by now; sent again only where
-    requests are."""
+@pytest.mark.parametrize("resend, next_run, raised", [
+    (True, "none", Unsent), (False, "none", ConnectionError),
+    (True, "loading", Unsent), (False, "loading", Unsent)])
+async def test_a_replica_ended_while_waiting_gets_nothing(tmp_path, monkeypatch, resend, next_run,
+                                                          raised):
+    """Neither its old port, which another listener may own by now, nor the run that is loading in
+    its place: that one is waited for. Where none is, a place is asked for again only where requests
+    are sent again."""
     FakeRuns(monkeypatch)
     pool = _pool(tmp_path, resend_unsent=resend)
     await to_pool(pool, CountingPlace(), "POST", "/x", b"{}", {})
@@ -117,7 +152,11 @@ async def test_a_replica_ended_while_waiting_gets_nothing(tmp_path, monkeypatch,
 
     async def ended(*args):
         replica, queue, predicted = await original(*args)
-        replica._run = None
+        if next_run == "loading":
+            replica._start = asyncio.get_running_loop().create_future()
+            assert replica.running and replica.starting
+        else:
+            replica._run = None
         return replica, queue, predicted
 
     monkeypatch.setattr(pool, "_choose", ended)

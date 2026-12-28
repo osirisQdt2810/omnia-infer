@@ -48,6 +48,21 @@ async def test_a_failed_step_marks_the_job_failed_with_its_code():
     assert job.error_code == "engine_error" and job.message == "boom"
 
 
+async def test_a_client_is_told_why_without_the_folders_and_the_log_has_the_whole(caplog):
+    said = "pip exited with code 1:\nNo space left on device: '/srv/omnia/engines/tts/a.so'"
+
+    class Full:
+        async def run(self, progress, cancel):
+            raise OSError(said)
+
+    board = JobBoard()
+    job = board.submit("prepare", "m", [Full()])
+    await until(lambda: board.get(job.id).state == "failed")
+    assert job.to_schema().message == "pip exited with code 1:\nNo space left on device: 'a.so'"
+    assert job.message == said, "the command line's: whose machine it is"
+    assert f"prepare m failed: {said}" in caplog.text
+
+
 async def test_cancelling_stops_a_running_job():
     board = JobBoard()
     job = board.submit("prepare", "m", [CancellableStep()])

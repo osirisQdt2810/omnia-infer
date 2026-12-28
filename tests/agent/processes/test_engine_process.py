@@ -98,6 +98,20 @@ async def test_one_that_exits_while_it_starts_says_why(start):
                                  "see logs/m.log")
 
 
+async def test_what_it_says_names_a_file_without_its_folders(start):
+    """It goes to whoever asked for the model (``503``); the log has the whole."""
+    run = start(Launcher(Tree(code=1), says=(
+        b'  File "/opt/engines/vllm/lib/python3.12/site-packages/vllm/errors.py", line 7\n'
+        b"cannot map C:\\Users\\Learner Two\\AppData\\a.bin\n"
+        b"torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB\n")))
+    with pytest.raises(InsufficientMemory) as failed:
+        await run.ready()
+    assert str(failed.value) == (
+        "'m' ran out of GPU memory while starting on nvidia:0: File \"errors.py\", line 7 | cannot "
+        "map a.bin | torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB; see "
+        "logs/m.log")
+
+
 async def test_one_that_ran_out_of_gpu_memory_is_insufficient_memory(start):
     """vLLM's warm-up dies of a CUDA OOM: ``insufficient_memory``, not a generic failure."""
     run = start(Launcher(Tree(code=1), says=b"INFO profiling\ntorch.OutOfMemoryError: CUDA out of "

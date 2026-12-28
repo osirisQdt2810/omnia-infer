@@ -82,12 +82,13 @@ class WorkerPackage:
 
     @staticmethod
     def files(source: Path) -> list[Path]:
-        """What of ``source`` (the package) an engine's environment is given: ``client/``, the form
-        reader, every ``worker/`` folder under ``engines/`` with the ``options.py`` beside it (an
-        engine's, or its kind's), and each ``__init__.py`` on the way there (none of which imports
-        anything)."""
-        found = {source / "__init__.py", source / "core/__init__.py",
-                 source / "core/multipart_form.py", *(source / "client").rglob("*")}
+        """What of ``source`` (the package) an engine's environment is given: ``client/``, the two
+        files of ``core/`` a worker uses, every ``worker/`` folder under ``engines/`` with the
+        ``options.py`` beside it (an engine's, or its kind's), and each ``__init__.py`` on the way
+        there (none of which imports anything)."""
+        found = {source / "__init__.py", *(source / "client").rglob("*"),
+                 *(source / "core" / f"{name}.py" for name in (
+                     "__init__", "file_names", "multipart_form"))}
         for worker in (source / "engines").rglob("worker"):
             found.update(worker.rglob("*"))
             found.add(worker.parent / "options.py")  # where there are any: both halves read them

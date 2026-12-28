@@ -137,7 +137,7 @@ def test_refresh_environment_points_an_older_env_at_this_versions_worker_package
 
     package = tmp_path / "runtime" / "worker-pkg" / container.version
     assert pth.read_text(encoding="utf-8") == str(package)
-    for needed in ("engines/worker/__main__.py", "core/multipart_form.py",
+    for needed in ("engines/worker/__main__.py", "core/file_names.py", "core/multipart_form.py",
                    "engines/stt/backends/faster_whisper/worker/recogniser.py"):
         assert (package / "omnia_infer" / needed).is_file()
     before = pth.stat().st_mtime_ns

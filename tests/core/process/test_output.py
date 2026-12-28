@@ -16,13 +16,16 @@ llama-server: /lib/x86_64-linux-gnu/libstdc++.so.6: version `GLIBCXX_3.4.32' not
 """
 
 
-def test_the_loaders_lines_are_kept_with_the_home_shown_as_a_tilde():
-    lines = FailureOutput(LOADER, home="/home/someone").lines()
-    assert len(lines) == 2
-    assert lines[0].startswith("~/omnia-infer/bin/llama.cpp/b12977-cuda/")
-    assert "version `GLIBC_2.38' not found" in lines[0]
-    assert "GLIBCXX_3.4.32' not found" in lines[1]
-    assert "/home/someone" not in " ".join(lines)
+def test_the_loaders_lines_are_kept_without_the_folders_of_the_files():
+    assert FailureOutput(LOADER, home="/home/someone").lines() == [
+        "llama-server: libc.so.6: version `GLIBC_2.38' not found (required by libllama.so.1)",
+        "llama-server: libstdc++.so.6: version `GLIBCXX_3.4.32' not found"]
+
+
+def test_the_home_folder_itself_is_a_tilde():
+    text = "error: cannot write to /home/someone (disk full)"
+    assert FailureOutput(text, home="/home/someone").lines() == [
+        "error: cannot write to ~ (disk full)"]
 
 
 def test_an_old_runtime_is_recognised():
@@ -80,8 +83,7 @@ def test_a_failure_reports_the_lines_of_its_own_run(tmp_path):
         out.write(b"error: an earlier run failed\n")
     with log.run("cpu:0") as out:
         out.write(b"error: this run failed\n")
-    assert "this run failed" in log.failure_summary()
-    assert "earlier" not in log.failure_summary()
+    assert log.failure().lines() == ["error: this run failed"]
     assert log.path.read_text().count("=== m on cpu:0 at ") == 2
 
 

@@ -4,6 +4,7 @@ a stream returned as it begins, any other reply whole; and nothing-reached-the-e
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import httpx
@@ -105,6 +106,26 @@ async def test_a_stream_is_returned_as_it_begins():
     await response.aclose()
 
 
+@pytest.mark.parametrize("error", [httpx.ReadError("reset mid-reply"), asyncio.CancelledError()])
+async def test_a_reply_that_cannot_be_read_to_its_end_is_closed(error):
+    """Or its connection would stay open, and the engine go on with it."""
+
+    class Breaking(httpx.AsyncByteStream):
+        closed = False
+
+        async def __aiter__(self):
+            yield b'{"half'
+            raise error
+
+        async def aclose(self):
+            self.closed = True
+
+    reply = Breaking()
+    with pytest.raises(type(error)):
+        await ReplicaSender.send(Engine(httpx.Response(200, stream=reply)).local, "m", _call())
+    assert reply.closed
+
+
 @pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout])
 @pytest.mark.parametrize("proxied", [False, True])
 async def test_a_refused_connection_is_not_delivered(error, proxied):
@@ -124,4 +145,11 @@ async def test_a_proxys_unsent_marker_is_not_delivered():
 async def test_an_answer_of_the_engines_own_is_passed_on_whatever_it_says():
     engine = Engine(httpx.Response(503, json={"error": "busy"}))
     response = await ReplicaSender.send(engine.proxied, "m", _call())
+    assert response.status_code == 503 and response.json() == {"error": "busy"}
+
+
+async def test_only_a_proxy_can_say_that_a_request_was_not_forwarded():
+    """An engine on this machine has read what it answers: it is never asked again."""
+    engine = Engine(httpx.Response(503, headers={UNSENT_HEADER: "1"}, json={"error": "busy"}))
+    response = await ReplicaSender.send(engine.local, "m", _call())
     assert response.status_code == 503 and response.json() == {"error": "busy"}

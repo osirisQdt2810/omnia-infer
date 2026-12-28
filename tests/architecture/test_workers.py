@@ -2,8 +2,8 @@
 environment, which holds none of the gateway's packages.
 
     W1  the worker side (every ``worker/`` folder under ``engines/``) imports only itself,
-        ``client/``, ``core/multipart_form.py`` and its own engine's ``options.py``; never the
-        gateway's libraries
+        ``client/``, the files of ``core/`` that :data:`SHARED` names and its own engine's
+        ``options.py``; never the gateway's libraries
     W2  nothing else imports a ``worker/`` folder
     W3  every ``__init__.py`` on the way to a ``worker/`` folder imports nothing: it is copied too
     W4  the class an engine names as its worker is there, whole, and told what it takes
@@ -53,7 +53,7 @@ from tests.architecture.source_tree import (
 
 TREE = SourceTree()
 #: W1: what a worker may import from ``omnia_infer`` besides worker code.
-SHARED = ("omnia_infer.client", "omnia_infer.core.multipart_form")
+SHARED = ("omnia_infer.client", "omnia_infer.core.file_names", "omnia_infer.core.multipart_form")
 #: W1: what a worker never imports, wherever the statement sits.
 GATEWAY_ONLY = frozenset({"fastapi", "httpx", "starlette", "uvicorn"})
 
@@ -166,9 +166,9 @@ def test_the_tree_keeps_the_worker_rule(rule):
     assert CHECKS[rule](TREE) == []
 
 
-def test_the_form_reader_a_worker_shares_is_stdlib_only():
-    module = TREE.module("omnia_infer.core.multipart_form")
-    assert [imp.top for imp in module.imports if not stdlib(imp.top)] == []
+@pytest.mark.parametrize("dotted", SHARED[1:])
+def test_what_a_worker_shares_with_the_gateway_is_stdlib_only(dotted):
+    assert [imp.top for imp in TREE.module(dotted).imports if not stdlib(imp.top)] == []
 
 
 def test_the_copy_holds_the_worker_side_and_what_it_may_import(tmp_path):
@@ -176,7 +176,7 @@ def test_the_copy_holds_the_worker_side_and_what_it_may_import(tmp_path):
     target = WorkerPackage("test", SOURCE).ensure(tmp_path) / "omnia_infer"
     copied = {p.relative_to(target).as_posix() for p in target.rglob("*.py")}
     allowed = {m.rel.as_posix() for m in TREE.modules if m.on_the_worker_side
-               or m.parts[0] == "client" or m.dotted == "omnia_infer.core.multipart_form"}
+               or m.parts[0] == "client" or m.dotted in SHARED}
     beside = {path for path in copied - allowed
               if not path.endswith("__init__.py") and not re.fullmatch(
                   r"engines/\w+(/backends/\w+)?/options\.py", path)}

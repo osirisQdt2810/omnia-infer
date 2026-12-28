@@ -10,12 +10,16 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 import uuid
 from typing import Optional, Sequence
 
 from omnia_infer.coordinator.admin.jobs.base import CancelToken, JobStep, MonotonicProgress
 from omnia_infer.core.errors import Busy, InferFailure
+from omnia_infer.core.file_names import FileNames
 
+_LOG = logging.getLogger(__name__)
+_FILES = FileNames()
 #: A job's life, in order (never backwards once ``running``).
 STATES = ("queued", "running", "done", "failed", "cancelled")
 
@@ -38,12 +42,13 @@ class Job:
         return self.progress.value
 
     def to_schema(self):
-        """This job as the wire shape (``omnia_infer.client.schemas.admin.jobs.Job``)."""
+        """This job as the wire shape (``omnia_infer.client.schemas.admin.jobs.Job``): what its
+        ``message`` says of a file (pip's words, an ``OSError``'s) without the folders."""
         from omnia_infer.client.schemas.admin.jobs import Job as JobSchema
 
         return JobSchema(id=self.id, kind=self.kind, target=self.target, state=self.state,
-                         percent=self.percent, message=self.message, error_code=self.error_code,
-                         freed_mib=self.freed_mib)
+                         percent=self.percent, message=_FILES.without_folders(self.message),
+                         error_code=self.error_code, freed_mib=self.freed_mib)
 
 
 class JobRunner:
@@ -67,14 +72,13 @@ class JobRunner:
                 # cancelled partway, its half-built env already removed): a cancel, not a
                 # failure, and no error code.
                 job.state = "cancelled"
-            elif isinstance(exc, InferFailure):
-                job.state = "failed"
-                job.message = exc.message
-                job.error_code = exc.code
+                return
+            job.state = "failed"
+            if isinstance(exc, InferFailure):
+                job.message, job.error_code = exc.message, exc.code
             else:
-                job.state = "failed"
-                job.message = str(exc) or type(exc).__name__
-                job.error_code = "engine_error"
+                job.message, job.error_code = str(exc) or type(exc).__name__, "engine_error"
+            _LOG.warning("%s %s failed: %s", job.kind, job.target, job.message)
 
 
 class JobBoard:

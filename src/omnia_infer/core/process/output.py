@@ -7,8 +7,8 @@ A server that exits while it starts usually says why in its last lines: a librar
 could not find (``version `GLIBC_2.38' not found``), a CUDA error, a model file it cannot read.
 :class:`FailureOutput` keeps those lines, so a failure reports them instead of only an exit code.
 
-Its lines reach every token holder (a 502, a setup job's ``error``), so they are masked first:
-anything that looks like a token or a key, and the server user's home folder, which names them.
+Its lines reach every token holder (a ``503``), so they are masked first: anything that looks like a
+token or a key, and the folders of the files they name (``FileNames``).
 """
 
 from __future__ import annotations
@@ -18,6 +18,8 @@ import re
 import time
 from pathlib import Path
 from typing import IO, Iterator
+
+from omnia_infer.core.file_names import FileNames
 
 #: Words that mark a line as saying what went wrong.
 _TELLING = re.compile(
@@ -52,9 +54,9 @@ class FailureOutput:
     """The output of a process that failed: its telling lines, masked."""
 
     def __init__(self, text: str, home: str | None = None) -> None:
+        """``home``: the folder told as ``~`` (``FileNames``)."""
         self.text = text
-        #: The folder to show as ``~``: the server user's home, which names them.
-        self.home = str(Path.home()) if home is None else home
+        self._files = FileNames(home)
 
     @classmethod
     def from_log(cls, path: Path, offset: int = 0) -> FailureOutput:
@@ -91,8 +93,7 @@ class FailureOutput:
         return " | ".join(self.lines(limit))
 
     def mask(self, line: str) -> str:
-        if self.home and self.home not in ("/", "."):
-            line = line.replace(self.home, "~")
+        line = self._files.without_folders(line)
         for pattern, replacement in _SECRETS:
             line = pattern.sub(replacement, line)
         return _LONG_RUN.sub(_random_looking, line)
@@ -132,7 +133,3 @@ class RunLog:
     def failure(self) -> FailureOutput:
         """What this run printed, from its header on."""
         return FailureOutput.from_log(self.path, self._offset)
-
-    def failure_summary(self) -> str:
-        """The last lines of this run that say why it failed (masked); "" when none do."""
-        return self.failure().summary()

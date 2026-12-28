@@ -12,6 +12,7 @@ from omnia_infer.coordinator.replicas.replica import CurrentRun, Replica
 from omnia_infer.core.contracts.agent.node import PortTaken
 from omnia_infer.core.contracts.agent.protocol import ENGINE_CONNECTION_HEADER, REPLICA_HEADER
 from omnia_infer.core.contracts.engine.launch import WorkerLaunch
+from omnia_infer.core.process.loopback_port import LoopbackPort
 from tests.fakes.runs import FakeRun, serves
 from tests.helpers import gpu
 
@@ -140,6 +141,18 @@ async def test_a_taken_port_is_tried_once_more_on_another():
     await replica.load(host, gpu(0))
     assert len(host.ports) == 2 and host.ports[0] != host.ports[1] and replica.running
     assert replica.generation == 2
+
+
+async def test_no_run_gets_the_port_of_the_one_before_it(monkeypatch):
+    """Of a system that hands out its lowest free port: a lost agent's engine may hold the last one
+    still, and answer there."""
+    monkeypatch.setattr(LoopbackPort, "any_free", staticmethod(
+        lambda *, besides=(): next(port for port in (4100, 4101) if port not in besides)))
+    replica, host = Replica("m", _launch), Host()
+    for _run in range(3):
+        await replica.load(host, gpu(0))
+        await replica.unload("test")
+    assert host.ports == [4100, 4101, 4100]
 
 
 async def test_a_second_taken_port_fails_the_start():

@@ -90,6 +90,33 @@ async def test_a_replica_that_ended_while_a_request_waited_for_its_slot(tmp_path
     assert fakes.models_launched() == ["m", "m"] and place.calls == 2
 
 
+@pytest.mark.parametrize("resend", [True, False])
+async def test_a_request_that_waited_waits_for_a_run_that_is_still_loading(tmp_path, monkeypatch,
+                                                                          resend):
+    """Its replica is started again before the slot comes free, and the new run answers nobody yet.
+    The request was never sent: so it waits without the flag, too."""
+    fakes = FakeRuns(monkeypatch)
+    fakes.hold(fakes.reply, "m")
+    pool, place = _pool(tmp_path, resend, max_concurrency=1), Place()
+    first = asyncio.ensure_future(to_pool(pool, place, "POST", "/x", b"", {}))
+    await until(lambda: pool.in_flight() == 1)
+    second = asyncio.ensure_future(to_pool(pool, place, "POST", "/x", b"", {}))
+    await until(lambda: pool.waiting() == 1)
+    [replica] = pool.replicas
+    replica._run.code = -1  # its agent was lost, or it crashed
+    fakes.hold(fakes.ready, "m")
+    assert pool.revive(place) == 1
+    await until(lambda: len(fakes.launched) == 2)
+    assert replica.running and replica.loading
+    fakes.reply["m"].set()
+    assert (await first)[0] == "m on nvidia:0"
+    answered, _waiting = await asyncio.wait({second}, timeout=0.05)
+    assert not answered, "sent to an engine that was still loading"
+    fakes.ready["m"].set()
+    assert (await asyncio.wait_for(second, 2.0))[0] == "m on nvidia:0"
+    assert fakes.models_launched() == ["m", "m"] and place.calls == 2
+
+
 async def test_a_failure_after_sending_began_is_never_sent_again(tmp_path, monkeypatch):
     FakeRuns(monkeypatch)
     calls = _refusing_once(monkeypatch, httpx.ReadError("reset mid-reply"))

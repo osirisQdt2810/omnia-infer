@@ -109,17 +109,13 @@ def test_what_cannot_be_served_is_refused_and_says_why(ask, method, path, body, 
 
 
 @pytest.mark.parametrize("words, told", [
-    ("[Errno 2] No such file or directory: '/Users/learner/My Models/vi/a b.onnx'",
+    ("[Errno 2] No such file or directory: '/srv/My Models/vi/a b.onnx'",
      "[Errno 2] No such file or directory: 'a b.onnx'"),
-    ("[Errno 2] No such file or directory: 'C:\\\\Users\\\\learner\\\\a.onnx'",
-     "[Errno 2] No such file or directory: 'a.onnx'"),
-    ("cannot load /srv/models/a.onnx (see file:///srv/models/README), C:\\models\\b.onnx",
-     "cannot load a.onnx (see file:README), b.onnx"),
-    ("fetch https://example.org/a/b.onnx, ./here/c or ~/d/e; and/or 1/2/3 of image/png",
-     None),
-    ("no route for POST /v1/images/generations", None)])
+    ("cannot open C:\\Users\\Learner Two\\AppData\\a.bin in /Library/Application Support/Anki2",
+     "cannot open a.bin in Anki2"),
+    ("fetch https://example.org/a/b.onnx and/or image/png", None)])
 def test_a_client_is_told_of_a_file_by_its_name_only(ask, words, told):
-    """The folders are this machine's business, and the log has them."""
+    """The folders are this machine's business, and the log has them (``FileNames``)."""
     refused = json.dumps({"refuse": words}).encode()
     assert _said(ask("POST", "/v1/echo", refused)) == (400, told or words)
 

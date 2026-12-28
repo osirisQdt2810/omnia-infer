@@ -30,10 +30,12 @@ here. And Vietnamese speech that can be installed again, in 25 voices.
 - **Piper's Vietnamese voice can be fetched again** (`piper-vi_VN-vais1000-medium`). Its address meant the
   newest state of the voices' repository, where the file was replaced in December: from then on every
   release refused it for its checksum. It names a version now, with the bytes it always had.
-- **No answer names a file of the server.** A request that could not be read (no JSON, a field missing)
-  was answered with the path of a source file; it says now what is wrong and where: `the request cannot
-  be read: body.model: Field required`. What an engine of ours says of a failure names a file without its
-  folders; the model's log has all of it, with the trace, which was not kept before.
+- **What the server says of an error names a file without its folders.** A request that could not be read
+  (no JSON, a field missing) was answered with the path of a source file; it says now what is wrong and
+  where: `the request cannot be read: body.model: Field required`. An engine of ours that failed, a model
+  that ran out of memory while it started and a preparation that `pip` gave up passed on words with paths
+  in them. The log has the whole: the model's, with the trace, or the server's, where a failed preparation
+  left no word before.
 - **An engine starts without waiting for the DNS.** Each of ours asked for this machine's name when it
   opened its port, which nothing used; on a network with a slow DNS a model took seconds longer to load.
 - **A second machine's engines run this version's code after an upgrade**, as the server's own do: its
@@ -46,6 +48,9 @@ here. And Vietnamese speech that can be installed again, in 25 voices.
   dead node that failed late counted against the node its model had moved to, and three of them made
   that one lost, too. And a request whose model is unloaded while it waits is refused, never sent to the
   port the model had.
+- **A request whose turn comes while its model is still loading waits for it.** A model that lost its
+  node, or whose engine crashed, may be started again before a request that waited has its turn; that one
+  went to the new engine at once, and was answered `503`.
 - **A silent minute no longer ends a voice-activity stream.** One that sent nothing for that long (a muted
   microphone) was closed as soon as another recording called; it is kept for ten minutes, as long as a
   recording may last.

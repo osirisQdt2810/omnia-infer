@@ -10,9 +10,10 @@
     retitle()      a neutral process title on a shared box (``setproctitle``, where installed)
 
 ENGINE-SIDE code runs inside an engine's own venv, which has none of the gateway's own
-dependencies (FastAPI, uvicorn) installed — only the stdlib, ``omnia_infer.client``,
-``omnia_infer.core.multipart_form``, ``omnia_infer.engines.worker`` and the engine's own packages
-(§2.2). So every worker speaks HTTP through the stdlib's own ``http.server``.
+dependencies (FastAPI, uvicorn) installed — only the stdlib, ``omnia_infer.client``, the two files
+of ``omnia_infer.core`` that are copied there (``file_names``, ``multipart_form``),
+``omnia_infer.engines.worker`` and the engine's own packages (§2.2). So every worker speaks HTTP
+through the stdlib's own ``http.server``.
 
 The box is shared, and every user on it can read every process's command line (``ps``, and the
 process column of ``nvidia-smi``): ``setproctitle`` rewrites it in place. Windows has no command
@@ -26,7 +27,6 @@ import argparse
 import dataclasses
 import json
 import os
-import re
 import sys
 import threading
 import time
@@ -34,6 +34,8 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import TCPServer
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
+
+from omnia_infer.core.file_names import FileNames
 
 if TYPE_CHECKING:
     from omnia_infer.core.multipart_form import MultipartForm
@@ -44,11 +46,7 @@ try:
 except ImportError:  # Windows: not installed there
     setproctitle = None
 
-#: The folders of an absolute path, up to its last name: in quotes a name may have spaces. A web
-#: address has none of this machine's, and a route of ours is no path.
-_FOLDERS = re.compile(
-    r"""(?<=['"])(?!/v1/)(?:[A-Za-z]:)?[\\/]+(?:[^\\/'"\n]+[\\/]+)+"""
-    r"""|(?<![\w/\\.~])(?<!http:)(?<!https:)(?!/v1/)(?:[A-Za-z]:)?[\\/]+(?:[^\\/\s'"]+[\\/]+)+""")
+_FILES = FileNames()
 #: The process that launched this one, read before a model is loaded (:func:`exit_with_parent`).
 _PARENT = os.getppid()
 
@@ -132,7 +130,7 @@ def as_json(payload: Any, status: int = 200) -> Reply:
 
 
 def _refusal(status: int, message: str) -> Reply:
-    return as_json({"error": {"message": _FOLDERS.sub("", message)}}, status)
+    return as_json({"error": {"message": _FILES.without_folders(message)}}, status)
 
 
 class Activity:

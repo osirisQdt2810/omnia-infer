@@ -162,7 +162,7 @@ started. `worker/` runs in the engine's own environment, which has none of the g
 Preparing an engine installs none of our code there: `WorkerPackage` copies the worker side of every
 engine (and `extensions/omnia_ext`) once per version, and points the environment at the copy. So a
 `worker/` folder imports only itself, the kind's and `engines/worker/`, its engine's `options.py`,
-`client/`, `core/multipart_form.py`, and the packages in its engine's lock.
+`client/`, `core/file_names.py`, `core/multipart_form.py`, and the packages in its engine's lock.
 
 ### The rules
 

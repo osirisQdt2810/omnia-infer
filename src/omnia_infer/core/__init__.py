@@ -3,6 +3,7 @@ uvicorn.
 
     registry.py        Registry[T]: the one name -> class mechanism (engines, device probes)
     errors.py          ConfigError; InferFailure (the error-model base) and its generic refusals
+    file_names.py      FileNames: a text told without the folders of this machine's files
     multipart_form.py  MultipartForm, FormError: the one body format the workers share
     home/              the home folder: where it is, its layout, its lock, its config.toml tables
     process/           child processes: trees, loopback ports, library paths, output

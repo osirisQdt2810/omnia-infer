@@ -88,8 +88,10 @@ async def test_a_refusal_is_raised_as_it_came():
 
 
 @pytest.mark.parametrize("resend", [True, False])
-@pytest.mark.parametrize("error", [httpx.ReadError("reset mid-reply"), httpx.ReadTimeout("slow"),
-                                   httpx.RemoteProtocolError("closed")])
+@pytest.mark.parametrize("error", [
+    httpx.WriteError("reset mid-request"), httpx.WriteTimeout("slow to take it"),
+    httpx.ReadError("reset mid-reply"), httpx.ReadTimeout("slow"),
+    httpx.RemoteProtocolError("closed")])
 async def test_a_request_the_engine_may_have_read_is_never_sent_again(error, resend):
     place = Place(error, resend=resend)
     with pytest.raises(type(error)):

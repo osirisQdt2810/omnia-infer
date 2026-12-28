@@ -884,7 +884,7 @@ stage. `StreamRelay` stays. `ScopePolicy`, `TokenStore` and `Lockout` stay in th
 policy package.
 
 **Since 0.12.0.** The pipeline runs in-process, per pool, in `router/` (a pure
-package: stdlib, `core` and `client` only, layer rule L13), and only for a model whose
+package: stdlib, `core` and `client` only, layer rule L1), and only for a model whose
 `[replicas."<id>"] max` is above 1; a pool of one replica picks exactly as before and never
 parses a body. It ships filters `free_slot` (never queue behind a full replica while another has
 a free slot) and `balanced` (drop a replica loaded more than `max(4, ⌈0.25 × least⌉)` above the
@@ -967,15 +967,15 @@ replicas: a shared per-model room (late binding, not built in 0.18: D17) is the 
 and `[engines.vllm] kv_events = true`: opt-in, as the live check below did not pass its bar),
 the `prefix` scorer is **precise**: it reads the engines' own
 index (`router/memory/kv_index.py`, section 6.6) instead of the router's memory of where it sent a
-prompt. A request reads as before; then, in `ReplicaPool.admit` (an await, never inside
-`route()`), a prompt with at least one full 512-character chunk is tokenised by the
-least-loaded running replica's own `/tokenize` (the engine renders the chat template exactly as
-the request will be; 100 ms bound, else approximate) and keyed into 16-token blocks. When every
-candidate (after the full rooms and the filters) streams live events at the request's block
-size, `prefix` is the tier-weighted share of the prompt's blocks a replica holds as a leading
-run; otherwise, or for llama.cpp, MLX, a tokenize call that failed or a prompt with non-text
-parts, it is 0.12's approximate scorer, unchanged. A precise pick counts the blocks it predicts
-held (`omnia_infer_router_prefix_blocks_total`), notes the predicted cached tokens on the
+prompt. A request reads as before; then, in `PoolAdmission.admit` (`admit_read`, for a request that
+a gateway worker has read; an await, never inside `route()`), a prompt with at least one full
+512-character chunk is tokenised by the least-loaded running replica's own `/tokenize` (the engine
+renders the chat template exactly as the request will be; 100 ms bound, else approximate) and keyed
+into 16-token blocks. When every candidate (after the full rooms and the filters) streams live events
+at the request's block size, `prefix` is the tier-weighted share of the prompt's blocks a replica
+holds as a leading run; otherwise, or for llama.cpp, MLX, a tokenize call that failed or a prompt
+with non-text parts, it is 0.12's approximate scorer, unchanged. A precise pick counts the blocks it
+predicts held (`omnia_infer_router_prefix_blocks_total`), notes the predicted cached tokens on the
 request for the reply's reported ones, and adds the prompt's blocks to the chosen replica as
 **speculative** entries for 10 s, so a burst sharing a new prefix follows the first pick before
 any event arrives. A new scorer, `kv_room` (`1 - kv_usage`, the engine's own gauge from the
@@ -2881,7 +2881,7 @@ dataclasses must mirror the schema by hand (the test catches drift); proto3 JSON
 messages (no 64-bit integers, which it writes as strings; every default the zero value; unions as
 `oneof`); and JSON costs more bytes and parsing per message than binary, irrelevant at tens of
 agents. *Note (0.15):* `ProtoJson`, the one writer of every such protocol, lives in `core/contracts/wire.py`,
-so the pure routing package (L13) writes `routing.v1` with it. *Note (0.18):* `omnia.gateway.v1`
+so the pure routing package (L1) writes `routing.v1` with it. *Note (0.18):* `omnia.gateway.v1`
 is the first stream (D30): the same proto3 JSON, framed as Connect envelopes on one loopback TCP
 connection per worker rather than unary HTTP paths, because an admit per request is the one
 message rate here that unary calls would make costly.
@@ -2979,7 +2979,7 @@ find the cap taken by models on others: an idle one gives its place up, a busy o
 
 **D20. The route table (0.15).** The coordinator publishes every model's replicas, routing
 profile and admission limits as one table (`omnia.routing.v1`), and the gateway reads routes
-only through a `RouteTableSource` (L15). In process the rows are built live from the pools at
+only through a `RouteTableSource` (L1). In process the rows are built live from the pools at
 each read, so the table is never stale; out of process it is a state-of-the-world snapshot by
 long-poll (`Watch`), never deltas, versioned within a random epoch per coordinator run, with a
 stated staleness bound (a 0.5 s tick, one heartbeat, a round trip). A reader keeps its last
@@ -3784,10 +3784,10 @@ hold it:
   its own environment. It is found by its place; no list and no shared file names it. What several engines
   share is in the class they extend.
 - **Two environments in one folder, honestly.** A `worker/` folder is an island: it imports itself, the
-  kind's and `engines/worker/`, its options, the client, and the packages its lock pins, nothing else. The
-  worker side of every engine is copied once per version and each environment is pointed at the copy, as
-  before; what the copy holds is one rule (`WorkerPackage.files`), and a test imports every copied file in
-  an interpreter without packages.
+  kind's and `engines/worker/`, its options, the client, two files of `core/` that need no package, and the
+  packages its lock pins, nothing else. The worker side of every engine is copied once per version and each
+  environment is pointed at the copy, as before; what the copy holds is one rule (`WorkerPackage.files`),
+  and a test imports every copied file in an interpreter without packages.
 - **One way for a request.** The gateway's `Pipeline` takes it through steps, one class each: which model
   (`Resolve`), whether its tenant may (`Quota`), what the reply used (`Account`), a place and the send
   (`Dispatch`). A place is asked for through one interface, `Admission`, that the coordinator answers in the
