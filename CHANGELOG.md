@@ -39,6 +39,9 @@ here. And Vietnamese speech that can be installed again, in 25 voices.
 - **A second machine's engines run this version's code after an upgrade**, as the server's own do: its
   agent points them at it when it starts. They kept the worker code of the version that had prepared
   them.
+- **A node agent that is told to stop ends, with Python 3.10 and 3.11 too.** Told in the moment it
+  registered with its coordinator, it went on for ever: a rolling upgrade or a service manager's stop
+  waited for it in vain.
 - **A silent minute no longer ends a voice-activity stream.** One that sent nothing for that long (a muted
   microphone) was closed as soon as another recording called; it is kept for ten minutes, as long as a
   recording may last.

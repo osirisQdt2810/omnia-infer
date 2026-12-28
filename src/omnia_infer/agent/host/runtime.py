@@ -23,7 +23,6 @@ once."""
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import os
 import time
@@ -31,6 +30,7 @@ from typing import TYPE_CHECKING, Callable, ClassVar, Optional
 
 from omnia_infer.agent.host.link import LinkDown, LinkRefused
 from omnia_infer.agent.kv.relay import KvRelay
+from omnia_infer.agent.waiting import set_within
 from omnia_infer.core.contracts.admission.refusals import DevicesInUse, InsufficientMemory
 from omnia_infer.core.contracts.agent.messages import LoadOrder, ReplicaLoad, SliceReport
 from omnia_infer.core.contracts.agent.node import PortTaken, UnknownReplica
@@ -297,8 +297,7 @@ class AgentRuntime:
         await relay.run()
 
     async def _pause(self, seconds: float) -> None:
-        with contextlib.suppress(asyncio.TimeoutError):
-            await asyncio.wait_for(self._stop.wait(), seconds)
+        await set_within(self._stop, seconds)
 
     # --- the ordered stream --------------------------------------------------------------------
     def _emit(self, kind: EventKind, replica_id: str, generation: int, **fields) -> None:
@@ -313,8 +312,7 @@ class AgentRuntime:
 
     async def _sending(self, lease: Lease) -> None:
         while True:
-            with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self._send_now.wait(), lease.heartbeat_seconds)
+            await set_within(self._send_now, lease.heartbeat_seconds)
             self._send_now.clear()
             events, self._events = self._events, []
             report = Report(self.agent_id, lease.epoch, tuple(events), self._snapshot())

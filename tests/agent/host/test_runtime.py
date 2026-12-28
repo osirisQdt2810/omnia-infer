@@ -256,6 +256,37 @@ async def test_cut_off_for_three_leases_it_unloads_everything_and_stops(runtime)
     assert code == 0 and runtime.orphaned and fakes.unloaded == ["m"]
 
 
+@pytest.mark.parametrize("drain_seconds", [0.0, 5.0])
+async def test_told_to_stop_as_it_registers_it_ends(monkeypatch, tmp_path, drain_seconds):
+    """With something to report at that moment, too, as a drain has: its first loop is cancelled as
+    what it waits for comes. Python before 3.12 swallowed such a cancellation
+    (``asyncio.wait_for``), and the process never ended."""
+    runtime, link, _book, _fakes = _runtime(monkeypatch, tmp_path, drain_seconds=drain_seconds)
+    register = link.register
+
+    async def told_meanwhile(registration, *, timeout=None):
+        lease = await register(registration)
+        runtime.stop()
+        runtime._send_now.set()
+        return lease
+
+    link.register = told_meanwhile
+    assert await asyncio.wait_for(runtime.run(), 5.0) == 0 and link.closed
+
+
+async def test_told_to_stop_in_the_pause_after_a_lost_poll_it_ends(runtime):
+    runtime, link, _book, _fakes = runtime
+    task, lost = await _running(runtime), asyncio.Event()
+
+    async def lose(poll, wait, *, timeout=None):
+        lost.set()
+        raise LinkDown("no answer")
+
+    link.commands = lose
+    await lost.wait()
+    assert await _stop(runtime, task) == 0
+
+
 async def test_never_reaching_the_coordinator_it_stops_after_three_leases(runtime, monkeypatch):
     runtime, link, _book, _fakes = runtime
     monkeypatch.setattr(AgentRuntime, "first_lease_seconds", 0.1)

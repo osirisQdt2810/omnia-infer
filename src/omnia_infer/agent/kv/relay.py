@@ -15,7 +15,6 @@ a batch is flushed every :attr:`KvRelay.flush_seconds` or sooner once it holds
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import dataclasses
 import logging
 from typing import Awaitable, Callable, ClassVar, Hashable, Iterable, Optional, Sequence
@@ -28,6 +27,7 @@ from omnia_infer.agent.kv.batches import (
     StoredBlocks,
 )
 from omnia_infer.agent.kv.zmtp import ZmtpError, ZmtpSubscriber
+from omnia_infer.agent.waiting import set_within
 from omnia_infer.core.contracts.kv.events import (
     KV_WIRE,
     AllCleared,
@@ -213,8 +213,7 @@ class KvRelay:
             while True:
                 self.follow()
                 await self.flush()
-                with contextlib.suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(self._full.wait(), self.flush_seconds)
+                await set_within(self._full, self.flush_seconds)
         finally:
             await self.aclose()
 

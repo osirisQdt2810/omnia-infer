@@ -38,6 +38,7 @@ pytestmark = [
 async def test_a_rolling_upgrade_of_both_nodes_fails_no_request(tmp_path):
     cluster = NodeCluster(tmp_path, {"node-a": ("x",), "node-b": ("x",)}, lease=LEASE,
                           drain_seconds=WAIT)
+    clients: list[asyncio.Future] = []
     try:
         await cluster.start()
         pool = cluster.model("x", tokens=2, delay=0.01)
@@ -53,8 +54,9 @@ async def test_a_rolling_upgrade_of_both_nodes_fails_no_request(tmp_path):
                     done.append(await cluster.chat("x"))
                 except Exception as exc:  # noqa: BLE001 - every failure is the finding
                     failed.append(exc)
+                    await asyncio.sleep(0.05)  # one that fails at once must not hold the loop
 
-        clients = [asyncio.ensure_future(client()) for _ in range(4)]
+        clients += [asyncio.ensure_future(client()) for _ in range(4)]
         first = next(w for w in pool.replicas if w.running).device.node
         order = [first, "node-b" if first == "node-a" else "node-a"]
         for name in order:
@@ -73,6 +75,9 @@ async def test_a_rolling_upgrade_of_both_nodes_fails_no_request(tmp_path):
         await asyncio.gather(*clients)
         assert failed == [] and len(done) > 16
     finally:
+        for asking in clients:  # still asking where a step failed: the stop would never end
+            asking.cancel()
+        await asyncio.gather(*clients, return_exceptions=True)
         await cluster.stop()
 
 
