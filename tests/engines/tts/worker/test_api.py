@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -31,3 +32,13 @@ def test_a_request_reaches_the_engine_and_comes_back_as_audio():
     assert int.from_bytes(audio[24:28], "little") == 16000
     with pytest.raises(RequestError, match="non-empty"):
         ask(echo, input=" ")
+
+
+def test_a_format_nobody_makes_is_a_bad_request_and_nothing_is_spoken(monkeypatch):
+    echo = Echo("m", Path("."))
+    with pytest.raises(RequestError, match="unsupported response_format 'midi'"):
+        ask(echo, input="hello", voice="a", response_format="midi")
+    monkeypatch.setitem(sys.modules, "av", None)  # an engine whose lock leaves PyAV out
+    with pytest.raises(RequestError, match="ask for 'wav'"):
+        ask(echo, input="hello", voice="a", response_format="mp3")
+    assert echo.asked == ()

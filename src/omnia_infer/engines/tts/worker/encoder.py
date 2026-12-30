@@ -24,9 +24,14 @@ class AudioEncoder:
         self.sample_rate = sample_rate
         self.channels = channels
 
-    def encode(self, pcm: bytes, response_format: str) -> bytes:
+    def check(self, response_format: str) -> None:
+        """Whether ``response_format`` can be made here; asked before a text is spoken for nothing.
+
+        Raises:
+            UnsupportedFormat: a format nobody makes, or one this engine's env lacks ``av`` for.
+        """
         if response_format in ("wav", "pcm"):
-            return pcm if response_format == "pcm" else self._wav(pcm)
+            return
         if response_format not in ("mp3", "opus", "flac", "aac"):
             raise UnsupportedFormat(f"unsupported response_format {response_format!r}")
         try:
@@ -35,6 +40,11 @@ class AudioEncoder:
             raise UnsupportedFormat(
                 f"{response_format!r} needs the av package, which this engine does not "
                 "install; ask for 'wav' instead") from exc
+
+    def encode(self, pcm: bytes, response_format: str) -> bytes:
+        self.check(response_format)
+        if response_format in ("wav", "pcm"):
+            return pcm if response_format == "pcm" else self._wav(pcm)
         return self._transcoded(pcm, response_format)
 
     def _wav(self, pcm: bytes) -> bytes:
