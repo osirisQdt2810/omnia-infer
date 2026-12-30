@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **A sound format that cannot be made is answered 400, not 500.** `POST /v1/audio/speech` says which format it
+  refused before it speaks anything; an engine without PyAV says to ask for `wav`.
+
 ## 1.8.0 (2026-12-28)
 
 The code has the shape of the way a request takes: one folder for each station, one folder for each

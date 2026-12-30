@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Mapping
 
 from omnia_infer.engines.tts.worker.base import Synthesizer
-from omnia_infer.engines.tts.worker.encoder import AudioEncoder
+from omnia_infer.engines.tts.worker.encoder import AudioEncoder, UnsupportedFormat
 from omnia_infer.engines.worker.server import Reply, RequestError, WorkerApi, as_json
 
 #: The pace range every synthesizer clamps to, rather than refusing (Omnia's own ``tts.speed``).
@@ -36,6 +36,11 @@ class SpeechApi(WorkerApi):
             raise RequestError("'speed' must be a number") from exc
         response_format = request.get("response_format", "mp3")
         voice = self.worker.voice_for(request.get("voice") or "")
+        encoder = AudioEncoder(self.worker.sample_rate)
+        try:
+            encoder.check(response_format)
+        except UnsupportedFormat as exc:
+            raise RequestError(str(exc)) from exc
         pcm = self.worker.speak(text, voice, speed=speed)
-        audio = AudioEncoder(self.worker.sample_rate).encode(pcm, response_format)
+        audio = encoder.encode(pcm, response_format)
         return 200, audio, CONTENT_TYPES.get(response_format, "application/octet-stream")
