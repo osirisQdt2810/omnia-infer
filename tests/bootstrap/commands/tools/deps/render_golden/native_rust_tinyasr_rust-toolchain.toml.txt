@@ -1,0 +1,5 @@
+# Generated from `deploy/deps/manifest.toml` by `omnia-infer deps generate`: do not edit (D39).
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

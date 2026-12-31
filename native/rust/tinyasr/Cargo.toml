@@ -1,0 +1,29 @@
+# TinyASR for the stt engine `tinyasr` (docs/architecture.md D55): upstream's library as it is in
+# upstream/, pinned to one commit by upstream.toml, and the few lines that hand it to Python, built by
+# maturin into the `omnia-infer-tinyasr` abi3 wheel. Without the `python` feature it is a plain Rust
+# library, so `cargo test` needs no Python to link against.
+[package]
+name = "omnia-tinyasr"
+version = "0.1.0"
+edition = "2021"
+license = "MIT AND Apache-2.0"
+publish = false
+description = "TinyASR speech recognition for omnia-infer"
+
+[lib]
+name = "omnia_tinyasr"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+python = ["dep:pyo3"]
+
+[dependencies]
+# Never crates.io's `tinyasr`: its one release, 0.1.0, is from before upstream's change to Apache-2.0
+# (GPL-3.0), and has another interface.
+tinyasr = { path = "upstream" }
+pyo3 = { version = "0.30", features = ["abi3-py310"], optional = true }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

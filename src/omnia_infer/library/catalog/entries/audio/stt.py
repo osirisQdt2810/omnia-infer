@@ -26,6 +26,9 @@ the sound recogniser scores them by their phonemes).
 1.5 (D50) adds live transcription (``stream``, with the languages each streams): both Parakeet
 models, and Nemotron Speech Streaming on NeMo, a CUDA GPU on Linux, the bench's fastest live
 model there at the best word error rate.
+
+TinyASR (D55) is an extra for whole sentences on any processor, one entry a model file: on a single
+word it often answers with nothing, so no Whisper model gives way to it.
 """
 
 from __future__ import annotations
@@ -45,6 +48,8 @@ _WHISPER = ("prompt", "word_timestamps", "score")
 _LINUX_CUDA = PlatformPattern("linux", "x86_64", "cuda")
 #: The CPU on a Mac with Apple silicon: the only place the 1.2 CPU engines have a build so far.
 _APPLE_CPU = PlatformPattern("macos", "arm64")
+#: Every processor TinyASR is compiled for.
+_ANY_CPU = (_APPLE_CPU, PlatformPattern("linux", "x86_64"), PlatformPattern("windows", "x86_64"))
 #: The symbols espeak-ng's en-us voice gives (and the lv-60 recogniser knows): an English take
 #: is heard in these only (``stt.wav2vec2_onnx``'s ``masks``).
 _ENGLISH_PHONES = ("n", "s", "t", "ə", "l", "ɪ", "k", "d", "m", "ɛ", "ɾ", "p", "z", "ð", "f",
@@ -149,6 +154,17 @@ def _moonshine(size: str, mib: int) -> ModelSpec:
                      variants=(_sherpa(model_id, "moonshine", mib, language="en"),))
 
 
+def _tinyasr(languages: str, mib: int) -> ModelSpec:
+    """``tinyasr-<languages>``: one of TinyASR's models, named as its file is, for the languages it
+    hears. It never guesses which: a request says one of them."""
+    model_id = f"tinyasr-{languages}"
+    variant = ModelVariant(engine="tinyasr", modes=(Mode.CPU,), platforms=_ANY_CPU,
+                           assets=WEIGHTS[f"{model_id}/tzf"], fit={Mode.CPU: ModeFit(mib)})
+    return ModelSpec(id=model_id, kind=Kind.STT, licence="Apache-2.0", family="TinyASR",
+                     name=f"TinyASR · {languages.replace('-', ', ')}", language="multilingual",
+                     variants=(variant,), capabilities=("prompt", "word_timestamps"))
+
+
 def _phonemes(size: str, mib: int, *, table: Mapping[str, Any], language: str,
               licence: str = "Apache-2.0") -> ModelSpec:
     """``wav2vec2-phonemes-<size>``: a phoneme recogniser on a Mac's CPU, with the CMU
@@ -184,6 +200,9 @@ SPEECH_MODELS: tuple[ModelSpec, ...] = (
     _nemotron(),
     _moonshine("tiny", 500),
     _moonshine("base", 700),
+    # It takes 200 (the rule above); said to need as much as the smallest Whisper, so that it is
+    # never what a machine with little memory starts with.
+    _tinyasr("en-es-it-pt", 300),
     _phonemes("large", 1400, language="multilingual", table={
         "inventory": "espeak-ipa", "masks": {"en": list(_ENGLISH_PHONES)},
         "g2p_voices": {"en": "en-us"}}),

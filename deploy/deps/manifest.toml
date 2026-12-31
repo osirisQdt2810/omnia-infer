@@ -26,10 +26,11 @@ id = "uv"
 version = "0.12.23"
 used_by = ["ci:locks"]
 
-# The Rust toolchain native/rust/kv-keys builds with (its rust-toolchain.toml is rendered from
-# this row) and the maturin that packs it into the omnia-infer-kv wheel (D43). The wheel's own
-# [[wheel]] rows (origin = "ours", one per platform with its sha256) are below, by the
-# kv-keys-v* tag that published them.
+# The Rust toolchain the crates in native/rust/ build with (each one's rust-toolchain.toml is
+# rendered from this row) and the maturin that packs them into the omnia-infer-kv (D43) and
+# omnia-infer-tinyasr (D55) wheels. The first has [[wheel]] rows (origin = "ours", one per platform
+# with its sha256) below, by the kv-keys-v* tag that published it; the second is pinned by the
+# locks of its engine.
 [[tool]]
 id = "rust"
 version = "1.100.1"
@@ -1198,6 +1199,19 @@ files = [
   { path = "uncached_decode.int8.onnx", size = 122120451, sha256 = "c01f4b35093bcac20d352d23a75a539e772964579f9d024a90e5e6f09cae9987" },
   { path = "cached_decode.int8.onnx", size = 99983837, sha256 = "2db74e51cedf64a8b1be3c8192e0bb5e4923af0e90bd9e87f8e8771873f8ea03" },
   { path = "tokens.txt", size = 436688, sha256 = "1165c2aeb9f72f457a83be2d459a09054f27490acd9b41bd43794dfd25e296ea" },
+]
+
+# TinyASR (D55; Apache-2.0): the model for English, Spanish, Italian and Portuguese, and the Silero
+# VAD it cuts a recording with, gzipped as they are published (the worker unpacks them in memory).
+# They are read by the library's version in native/rust/tinyasr/upstream.toml: move both together.
+[[weights]]
+id = "tinyasr-en-es-it-pt/tzf"
+repo = "TelegramMessenger/TinyASR"
+revision = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
+used_by = ["model:tinyasr-en-es-it-pt"]
+files = [
+  { path = "models/en-es-it-pt.tzf.gz", size = 32201841, sha256 = "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20" },
+  { path = "models/silero_vad.onnx.gz", size = 1936861, sha256 = "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13" },
 ]
 
 # Nemotron Speech Streaming 0.6B (1.5, D50; NVIDIA Open Model License): its NeMo archive, for

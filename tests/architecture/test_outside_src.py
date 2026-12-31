@@ -33,7 +33,8 @@ EXTENSIONS = ROOT / "extensions" / "omnia_ext"
 #: E3: where our code is, outside ``src/``, and what a source file is there.
 PLACES: dict[str, str] = {"extensions/omnia_ext": ".py",
                           "native/go/gateway-worker/internal": ".go",
-                          "native/rust/kv-keys/src": ".rs"}
+                          "native/rust/kv-keys/src": ".rs",
+                          "native/rust/tinyasr/src": ".rs"}
 MAX_FILES, MAX_DEPTH = 5, 7
 #: What an engine's own name for its extension may import of the frame: all of it.
 FRAME = frozenset({"base", "registry", "guard"})

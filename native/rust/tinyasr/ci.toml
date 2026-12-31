@@ -1,0 +1,48 @@
+# The Native (<os>) CI job's descriptor (scripts/ci/native, docs/architecture.md D39, D55): TinyASR
+# (upstream/, not ours: neither formatted nor linted) and its few lines of bindings, on every OS the
+# `tinyasr` engine is for. The wheel is built, installed and asked for a model it must refuse: no
+# weights are downloaded here. The toolchain (set up by the job) and maturin are the manifest's
+# [[tool]] rows.
+toolchain = "rust"
+os = ["ubuntu", "macos", "windows"]
+paths = ["deploy/deps/manifest.toml"]
+
+[commands]
+setup = ['cd "$REPO" && pip install "maturin==$(omnia-infer deps show tool:maturin --field version)"']
+format = ["cargo fmt --check"]
+lint = [
+    "cargo clippy --no-deps --all-targets -- -D warnings",
+    "cargo clippy --no-deps --all-targets --features python -- -D warnings",
+]
+test = ["cargo test"]
+build = [
+    """rm -rf target/ci-wheel
+maturin build --release -o target/ci-wheel
+pip install target/ci-wheel/*.whl
+""",
+]
+check = [
+    """python - <<'PY'
+from omnia_infer_tinyasr import Recogniser
+try:
+    Recogniser(b"no model", b"no model", 1)
+except ValueError as error:
+    print("refused:", error)
+else:
+    raise SystemExit("a file that is no model was taken")
+PY
+""",
+]
+
+# release.yml: a version of its own (pyproject.toml, Cargo.toml), released alone on a
+# tinyasr-v<version> tag: one abi3 wheel per platform, to PyPI by trusted publishing. The engine's
+# locks (scripts/deps/lock_engines.py) then pin each file by its sha256, so a tag comes before the
+# locks that name it. No sdist: the engine runs on these three platforms only.
+[release.pypi]
+builder = "maturin"
+tag = "tinyasr"
+targets = [
+    { os = "macos", target = "aarch64-apple-darwin" },
+    { os = "ubuntu", target = "x86_64-unknown-linux-gnu", manylinux = "2_28" },
+    { os = "windows", target = "x86_64-pc-windows-msvc" },
+]

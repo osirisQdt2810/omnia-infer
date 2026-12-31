@@ -1,4 +1,4 @@
-"""``SpeechToTextEngine``: what is the same for all six engines: where a model's weights are, and
+"""``SpeechToTextEngine``: what is the same for all of its engines: where a model's weights are, and
 what its worker is told."""
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def test_the_weights_are_where_a_fetch_puts_them_or_where_a_person_says(name):
     ("faster_whisper", "model.bin", "mine"), ("mlx_whisper", "mlx/config.json", "mine/mlx"),
     ("nemo", "nemo/m.nemo", "mine/nemo"), ("parakeet_mlx", "mlx/config.json", "mine/mlx"),
     ("sherpa_onnx", "onnx/tokens.txt", "mine/onnx"),
-    ("wav2vec2_onnx", "onnx/model.onnx", "mine")])
+    ("tinyasr", "models/en.tzf.gz", "mine/models"), ("wav2vec2_onnx", "onnx/model.onnx", "mine")])
 def test_a_variant_s_files_have_a_folder_of_their_own(name, path, folder):
     variant = types.SimpleNamespace(assets=(types.SimpleNamespace(path=path),))
     engine, weights = ENGINES.get(name)(), Path("/h/models/stt/mine")

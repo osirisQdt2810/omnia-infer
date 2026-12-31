@@ -12,6 +12,7 @@ import pytest
 from omnia_infer.client.schemas.values import Mode
 from omnia_infer.core.devices.compatibility.environment import PlatformPattern
 from omnia_infer.library.catalog.entries.audio.stt import SPEECH_MODELS
+from omnia_infer.library.catalog.offer.recommender import ModeBudget, Recommender
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _REVISION = re.compile(r"/resolve/[0-9a-f]{40}/")
@@ -70,7 +71,7 @@ def test_large_v3_runs_eight_bit_on_the_mac():
 def test_the_1_2_models_are_the_decided_set_and_no_canary():
     assert set(BY_ID) - {s.id for s in WHISPER} == {
         "parakeet-tdt-0.6b-v2", "parakeet-tdt-0.6b-v3", "moonshine-tiny", "moonshine-base",
-        "wav2vec2-phonemes-large", "nemotron-speech-streaming-en-0.6b"}
+        "wav2vec2-phonemes-large", "nemotron-speech-streaming-en-0.6b", "tinyasr-en-es-it-pt"}
     assert not any("canary" in model_id for model_id in BY_ID)
 
 
@@ -91,6 +92,9 @@ def test_capabilities_say_what_a_request_can_use(spec):
         # Live and whole on NeMo, English only (1.5, D50).
         assert spec.capabilities == ("word_timestamps", "stream")
         assert spec.stream_languages == ("en",)
+    elif spec.family == "TinyASR":
+        # A prompt is text whose words it listens for (D55).
+        assert spec.capabilities == ("prompt", "word_timestamps")
     elif spec.family == "Moonshine":
         assert spec.capabilities == ()
     else:
@@ -127,6 +131,24 @@ def test_moonshine_is_cpu_only_on_a_mac(size):
     assert (variant.engine, variant.modes) == ("sherpa_onnx", (Mode.CPU,))
     assert variant.platforms == (PlatformPattern("macos", "arm64"),)
     assert variant.additional_config["stt.sherpa_onnx"]["model_type"] == "moonshine"
+
+
+def test_tinyasr_is_an_extra_from_its_makers_on_a_processor_everywhere():
+    (variant,) = BY_ID["tinyasr-en-es-it-pt"].variants
+    assert (variant.engine, variant.modes) == ("tinyasr", (Mode.CPU,))
+    assert set(variant.platforms) == {
+        PlatformPattern("macos", "arm64"), PlatformPattern("linux", "x86_64"),
+        PlatformPattern("windows", "x86_64")}
+    assert all(_REVISION.search(a.url) and a.url.startswith(
+        "https://huggingface.co/TelegramMessenger/TinyASR/") for a in variant.assets)
+
+
+@pytest.mark.parametrize("mib", [100, 250, 300, 1000, 16000])
+def test_whisper_stays_what_a_machine_starts_with_whatever_its_memory(mib):
+    fits = [(spec, variant.fit[Mode.CPU]) for spec in SPEECH_MODELS for variant in spec.variants
+            if Mode.CPU in variant.modes]
+
+    assert Recommender.default(fits, ModeBudget("cpu", mib)).family == "Whisper"
 
 
 def test_the_phoneme_model_carries_the_g2p_dictionary_and_an_english_mask():

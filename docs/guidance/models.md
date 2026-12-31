@@ -142,6 +142,12 @@ to the other mode on its own.
   word should sound with espeak-ng, installed with it; set `OMNIA_INFER_G2P=cmudict` to use the
   CMU pronouncing dictionary instead (English only). espeak-ng is GPL-3.0 software, installed as
   a separate package into that model's own environment.
+- **A very small speech model for a processor:** `tinyasr-en-es-it-pt` (34 MB to download, about
+  150 MB of memory) hears English, Spanish, Italian and Portuguese. Try it for whole sentences on
+  a computer with little to spare; how accurate it is there has not been measured. **For single words, such as short answers on a card, use a
+  Whisper model:** TinyASR often answers a single word with nothing. It does not guess the
+  language: say it in the request, or it takes English. While `models list` says there is no build
+  of it for this machine, it cannot be prepared yet.
 
 ## How fast a model runs here
 

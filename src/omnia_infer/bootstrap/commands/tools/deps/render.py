@@ -7,9 +7,9 @@ Pythons, our other artifacts, the source tarballs), llama.cpp's archives
 (``gateway/workers/go/pins.py``), every model's weights (``library/catalog/entries/weights.py``),
 Kokoro's and MiniLM's pin tables (``engines/tts/backends/kokoro/worker/pins.py``,
 ``engines/embeddings/backends/sentence_onnx/worker/pins.py``, where a worker can read them), and
-the Rust toolchain file of ``native/rust/kv-keys`` (from ``[[tool]] rust``, D43). Deterministic:
-rows are sorted by id, so the same manifest gives the same bytes whatever order its rows are
-written in; a row's own files keep their order (a variant's assets are listed in it).
+the Rust toolchain file of each crate in ``native/rust/`` (from ``[[tool]] rust``, D43).
+Deterministic: rows are sorted by id, so the same manifest gives the same bytes whatever order its
+rows are written in; a row's own files keep their order (a variant's assets are listed in it).
 """
 
 from __future__ import annotations
@@ -86,12 +86,15 @@ class PinsRenderer:
     TTS: ClassVar[str] = "src/omnia_infer/engines/tts/backends/kokoro/worker/pins.py"
     EMBEDDINGS: ClassVar[str] = ("src/omnia_infer/engines/embeddings/backends/sentence_onnx/"
                                  "worker/pins.py")
-    RUST: ClassVar[str] = "native/rust/kv-keys/rust-toolchain.toml"
+    #: One a crate: cargo reads the file in the folder it runs in.
+    RUST: ClassVar[tuple[str, ...]] = ("native/rust/kv-keys/rust-toolchain.toml",
+                                       "native/rust/tinyasr/rust-toolchain.toml")
     #: Every generated file (repository path) -> what it holds.
     GENERATED: ClassVar[Mapping[str, str]] = {ENGINES: "engines", LLAMACPP: "llamacpp",
                                               GATEWAY_WORKER: "gateway_worker",
                                               WEIGHTS: "weights", TTS: "tts",
-                                              EMBEDDINGS: "embeddings", RUST: "rust"}
+                                              EMBEDDINGS: "embeddings",
+                                              RUST[0]: "rust", RUST[1]: "rust"}
     #: The weights rows ``engines/tts/backends/kokoro/worker/pins.py`` is rendered from.
     KOKORO_MODEL: ClassVar[str] = "kokoro-82m/model"
     KOKORO_VOICES: ClassVar[str] = "kokoro-82m/voices"
@@ -130,13 +133,13 @@ class PinsRenderer:
                 paths.append(self.EMBEDDINGS)
         return tuple(path[len("src/"):-len(".py")].replace("/", ".") for path in paths)
 
-    # -- native/rust/kv-keys/rust-toolchain.toml -------------------------------------------
+    # -- native/rust/<crate>/rust-toolchain.toml -------------------------------------------
 
     @staticmethod
     def _rust(manifest: Manifest) -> str:
         rust = next((row for row in manifest.of_kind(ToolRow) if row.id == "rust"), None)
         if rust is None:
-            raise ManifestError("no [[tool]] rust: native/rust/kv-keys has no toolchain")
+            raise ManifestError("no [[tool]] rust: native/rust/ has no toolchain")
         return ("# " + _GENERATED.replace("``", "`").replace("\n", " ") + "\n"
                 "[toolchain]\n"
                 f"channel = {_q(rust.version)}\n"

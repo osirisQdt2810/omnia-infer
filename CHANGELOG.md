@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- **TinyASR, an extra speech model for a processor** (`tinyasr-en-es-it-pt`: English, Spanish, Italian,
+  Portuguese): 34 MB to fetch, about 150 MB of memory while it runs. Meant for whole sentences, where its
+  accuracy is not measured here: on a single word it often hears nothing, and Whisper is the better choice. No default changes. A request names its language
+  (without one: English); `prompt` is text whose words it listens for. It cannot be prepared yet: its engine
+  gets its builds (macOS arm64, Linux and Windows x86_64) once the `omnia-infer-tinyasr` wheels are published
+  (architecture D55).
+
 ### Fixed
 
 - **A sound format that cannot be made is answered 400, not 500.** `POST /v1/audio/speech` says which format it
