@@ -601,6 +601,7 @@
     "type": "InstallPlan"
    }
   ],
+  "tinyasr": [],
   "vieneu": [
    {
     "steps": [
@@ -3823,6 +3824,87 @@
   {
    "aliases": [],
    "capabilities": [
+    "prompt",
+    "word_timestamps"
+   ],
+   "family": "TinyASR",
+   "id": "tinyasr-en-es-it-pt",
+   "kind": "stt",
+   "language": "multilingual",
+   "licence": "Apache-2.0",
+   "name": "TinyASR \u00b7 en, es, it, pt",
+   "size_label": "",
+   "stream_languages": [],
+   "type": "ModelSpec",
+   "variants": [
+    {
+     "additional_config": [],
+     "assets": [
+      {
+       "path": "models/en-es-it-pt.tzf.gz",
+       "sha256": "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20",
+       "size": 32201841,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/en-es-it-pt.tzf.gz"
+      },
+      {
+       "path": "models/silero_vad.onnx.gz",
+       "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+       "size": 1936861,
+       "type": "PinnedAsset",
+       "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/silero_vad.onnx.gz"
+      }
+     ],
+     "context_length": 0,
+     "cost": null,
+     "ctx_size": 0,
+     "engine": "tinyasr",
+     "extensions": [],
+     "fit": [
+      [
+       "cpu",
+       {
+        "needs_mib": 300,
+        "speed_hint": "",
+        "type": "ModeFit",
+        "viable": true
+       }
+      ]
+     ],
+     "modes": [
+      "cpu"
+     ],
+     "options": [],
+     "parallel": 0,
+     "platforms": [
+      {
+       "accelerator": "*",
+       "arch": "arm64",
+       "os": "macos",
+       "type": "PlatformPattern"
+      },
+      {
+       "accelerator": "*",
+       "arch": "x86_64",
+       "os": "linux",
+       "type": "PlatformPattern"
+      },
+      {
+       "accelerator": "*",
+       "arch": "x86_64",
+       "os": "windows",
+       "type": "PlatformPattern"
+      }
+     ],
+     "server_args": [],
+     "type": "ModelVariant"
+    }
+   ],
+   "voices": []
+  },
+  {
+   "aliases": [],
+   "capabilities": [
     "phonemes",
     "score"
    ],
@@ -6704,6 +6786,40 @@
       "type": "PipLockRequirement"
      }
     ],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   }
+  },
+  "tinyasr": {
+   "linux_a5000x8_glibc235/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_a5000x8_glibc235/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "linux_cpu_only/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/cpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "mac_m4_16gb/gpu": {
+    "steps": [],
+    "type": "InstallPlan"
+   },
+   "win_rtx3060_12gb/cpu": {
+    "steps": [],
     "type": "InstallPlan"
    },
    "win_rtx3060_12gb/gpu": {

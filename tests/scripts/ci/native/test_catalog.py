@@ -33,11 +33,12 @@ def test_the_checkouts_own_descriptors_cover_the_old_jobs():
     catalog = ModuleCatalog.discover(ROOT)
 
     assert set(catalog.names()) == {"extensions", "native/go/gateway-worker",
-                                    "native/rust/kv-keys"}
+                                    "native/rust/kv-keys", "native/rust/tinyasr"}
     assert {m.name: m.toolchain for m in catalog.modules()} == {
-        "extensions": "python", "native/go/gateway-worker": "go", "native/rust/kv-keys": "rust"}
+        "extensions": "python", "native/go/gateway-worker": "go", "native/rust/kv-keys": "rust",
+        "native/rust/tinyasr": "rust"}
     assert [m.name for m in catalog.select("windows", None)] == [
-        "native/go/gateway-worker", "native/rust/kv-keys"]
+        "native/go/gateway-worker", "native/rust/kv-keys", "native/rust/tinyasr"]
 
 
 @pytest.mark.parametrize("text, error", [

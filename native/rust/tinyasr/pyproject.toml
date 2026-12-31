@@ -1,0 +1,23 @@
+# The `omnia-infer-tinyasr` wheel (docs/architecture.md D55): TinyASR, compiled, one abi3 wheel per
+# platform. It is installed into the `tinyasr` engine's own environment, from that engine's locks;
+# the gateway never imports it.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "omnia-infer-tinyasr"
+version = "0.1.0"
+description = "TinyASR speech recognition (github.com/dkaraush/tinyasr), compiled for omnia-infer"
+requires-python = ">=3.10"
+license = "MIT AND Apache-2.0"
+license-files = ["upstream/LICENSE"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[tool.maturin]
+python-source = "python"
+module-name = "omnia_infer_tinyasr._native"
+features = ["python", "pyo3/extension-module"]

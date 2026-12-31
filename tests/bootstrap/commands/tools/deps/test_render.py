@@ -186,8 +186,9 @@ def test_kokoro_names_the_files_its_worker_loads(before, after, words):
 
 def test_the_rust_toolchain_comes_from_the_rust_tool_row():
     text = manifest_text()
-    assert 'channel = "1.100.1"' in PinsRenderer().render(Manifest.parse(text))[
-        PinsRenderer.RUST]
+    rendered = PinsRenderer().render(Manifest.parse(text))
+    for path in PinsRenderer.RUST:
+        assert 'channel = "1.100.1"' in rendered[path]
     without = text.replace('[[tool]]\nid = "rust"\nversion = "1.100.1"\n', "", 1)
 
     with pytest.raises(ManifestError, match=r"\[\[tool\]\] rust"):

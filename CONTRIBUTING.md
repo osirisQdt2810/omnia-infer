@@ -25,6 +25,10 @@ differential tests against the Python oracle). Without it those cases are skippe
 runs on Python alone, as CI's `test` legs do; its `native/rust/kv-keys` module in CI's `Native`
 job runs both on three OSes.
 
+`native/rust/tinyasr` (D55) is TinyASR for the engine of that name, the `omnia-infer-tinyasr` wheel:
+the same commands, with `cargo clippy --no-deps`. `upstream/` in it is not ours: never edit, format or
+lint it; `upstream.toml` says how to move it to another commit.
+
 **Native modules in CI.** Every native module (a Rust crate under `native/rust/`, a Go program under
 `native/go/`, and `extensions/`, our code inside other engines) is run by one `Native (<os>)` job per OS
 (ubuntu, macos, windows), which runs `python -m scripts.ci.native` (D39). Each module declares itself in
@@ -143,7 +147,8 @@ in it. Outside `src/omnia_infer/`:
 ```
 extensions/        our code inside servers that others wrote: omnia_ext/{kernels, mlx}/ tests/ bench/
 native/            go/gateway-worker/ (main.go, internal/{core, gateway, router}/: the same names as
-                   above) and rust/kv-keys/; each a module of its own, never imported by the package
+                   above) and rust/{kv-keys, tinyasr}/; each a module of its own, never imported by
+                   the package
 contracts/         the schemas between processes, their vectors, the Go reference agent
 scripts/           the repository's tools, by job: python -m scripts.<group>.<tool>
                    (build/ deps/ bench/ contracts/ ci/ server/)
@@ -280,7 +285,7 @@ generated from it, and each lock is compiled from its row.
 
 | Table | One row is | Generated into |
 |---|---|---|
-| `[[tool]]` | a build-time toolchain and its version (`uv`, `rust`, `maturin`; CI reads them with `deps show`) | `native/rust/kv-keys/rust-toolchain.toml` (`rust`) |
+| `[[tool]]` | a build-time toolchain and its version (`uv`, `rust`, `maturin`; CI reads them with `deps show`) | `native/rust/{kv-keys, tinyasr}/rust-toolchain.toml` (`rust`) |
 | `[[python]]` | one python-build-standalone archive (minor version x target triple) | `engines/builds/pins.py` |
 | `[[lock]]` | one engine x target's pip roots (a root may be a wheel's URL, `name @ https://...`, pinned in the lock by that URL), Python, index, `no_emit`, `overrides` (requirements that replace what the roots' metadata asks for: `uv pip compile --override`), `macos_target` (the oldest macOS its wheels may need, `MACOSX_DEPLOYMENT_TARGET`), `exclude_newer`, and its lock file's `lock_sha256`; `generated = false` for a hand-written lock (its sha256 checked only) | `engines/<kind>/backends/<engine>/locks/<os>-<arch>-<accelerator>.txt`, by `scripts/deps/lock_engines.py` |
 | `[[binary]]` | an upstream archive (`member`: the binary inside it) | `engines/text/backends/llamacpp/pins.py` |
@@ -610,3 +615,8 @@ for `native/rust/kv-keys`, its `[release.pypi] tag`): `release.yml` builds its w
 target) and sdist with maturin and publishes them to PyPI by trusted publishing (the `pypi`
 environment of `release.yml`; PyPI's trusted publisher names that file), printing each file's
 sha256 for its `[[wheel]]` rows. No module needs a workflow of its own.
+
+A wheel that an engine's environment installs (`tinyasr-v0.1.0`) has no `[[wheel]]` row: the engine's
+locks pin it. So its tag comes first, then a `[[lock]]` row a platform, `python -m
+scripts.deps.lock_engines <engine>`, `omnia-infer deps generate`, and the engine's `builds`. A new
+project on PyPI needs its trusted publisher before its first tag.

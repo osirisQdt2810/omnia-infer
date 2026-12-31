@@ -1304,6 +1304,7 @@ flowchart LR
     NemoEngine(["<b>NemoEngine</b>"])
     ParakeetMlxEngine(["<b>ParakeetMlxEngine</b>"])
     SherpaOnnxEngine(["<b>SherpaOnnxEngine</b>"])
+    TinyAsrEngine(["<b>TinyAsrEngine</b>"])
     Wav2Vec2OnnxEngine(["<b>Wav2Vec2OnnxEngine</b><br/>catalog_options, worker_settings"])
     KokoroEngine(["<b>KokoroEngine</b>"])
     PiperEngine(["<b>PiperEngine</b>"])
@@ -1325,6 +1326,7 @@ flowchart LR
     SpeechToTextEngine --- NemoEngine
     SpeechToTextEngine --- ParakeetMlxEngine
     SpeechToTextEngine --- SherpaOnnxEngine
+    SpeechToTextEngine --- TinyAsrEngine
     SpeechToTextEngine --- Wav2Vec2OnnxEngine
     WorkerEngine --- SpeechToTextEngine
     WorkerEngine --- TextToSpeechEngine
@@ -1361,6 +1363,7 @@ flowchart LR
     NemoRecogniser(["<b>NemoRecogniser</b><br/>describe, native_streamer"])
     ParakeetMlxRecogniser(["<b>ParakeetMlxRecogniser</b><br/>native_streamer, describe"])
     SherpaOnnxRecogniser(["<b>SherpaOnnxRecogniser</b><br/>word_timestamps, describe"])
+    TinyAsrRecogniser(["<b>TinyAsrRecogniser</b><br/>describe"])
     Wav2Vec2PhonemeRecogniser(["<b>Wav2Vec2PhonemeRecogniser</b><br/>word_timestamps, describe, reply, score"])
     KokoroSynthesizer(["<b>KokoroSynthesizer</b>"])
     PiperSynthesizer(["<b>PiperSynthesizer</b>"])
@@ -1375,6 +1378,7 @@ flowchart LR
     Recogniser --- WhisperRecogniser
     Recogniser --- NemoRecogniser
     Recogniser --- PieceRecogniser
+    Recogniser --- TinyAsrRecogniser
     Recogniser --- Wav2Vec2PhonemeRecogniser
     EngineWorker --- Recogniser
     EngineWorker --- Synthesizer
@@ -3805,6 +3809,28 @@ branch from before 1.8 does not merge; internal Python was never promised (D38),
 `inference/`); folders by kind of model at the top (the gateway and the coordinator would be written once
 per kind); an abstract class where nothing varies, such as above the steps, the admin pages or the parts
 of the home.
+
+**D55. TinyASR: another's library compiled here, an extra beside Whisper.** The engine `tinyasr` runs
+Telegram's TinyASR (Rust, no dependencies, Apache-2.0) on a processor: a model is 30 to 40 MB for its few
+languages, and a worker took 151 MB at its peak on an M4 (load, a 29 s and an 86 s clip). It is one more
+choice; no default changes. On a single spoken word it often answers with nothing, so Whisper stays the
+better one there, and its accuracy on whole sentences is not measured here. Upstream publishes neither
+wheels nor libraries, the package `tinyasr` on PyPI is a third party's under GPL-3.0, and the one release
+on crates.io is from before upstream's change to Apache-2.0. So it goes the way of the KV keys (D43): the
+crate `native/rust/tinyasr` hands upstream's Rust interface to Python (PyO3, abi3), maturin builds a wheel
+for macOS arm64, Linux x86_64 and Windows x86_64, `release.yml` publishes them on the tag
+`tinyasr-v<version>`, and the engine's locks pin each by its sha256. The source is in
+`native/rust/tinyasr/upstream/`, with its licence: `upstream.toml` names the commit and every file's
+sha256, and `test_vendored_source.py` holds the folder to it. The weights are the makers' own files, at a
+fixed revision. A request names the language or is heard in the model's first: the model never guesses.
+`prompt` is text whose rarer words it listens for. *Until the first wheels are published the engine has no
+build*, and its model is listed as having none for the machine: a lock pins published files, never one of
+somebody's own computer. *For:* no new way to release, three platforms from the start, memory safety
+across the border. *Against:* some 17,000 lines of others' source in the repository, updated by hand; a
+wheel's tag comes before the lock that names it. *Rejected:* a git dependency (cargo fetches the
+repository's whole history, about 2 GB with its models, on every runner); the C interface through
+`ctypes` (its pointers are ours to keep alive, and maturin packs a Python module as easily); a member of
+the release kits (built on Linux alone, for programs of the gateway, not for an engine's environment).
 
 ---
 

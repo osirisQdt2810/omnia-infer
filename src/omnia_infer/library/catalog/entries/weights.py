@@ -281,6 +281,11 @@ vae/diffusion_pytorch_model.fp16.safetensors 167335342 02ee4bd18e5d16e7fe5fc5b85
                 "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
                 "silero_vad.onnx"),
         ),
+    "tinyasr-en-es-it-pt/tzf":
+        _hf("TelegramMessenger/TinyASR", "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239", "", """
+models/en-es-it-pt.tzf.gz 32201841 7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20
+models/silero_vad.onnx.gz 1936861 4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13
+"""),
     "vieneu-tts-v3-turbo/codec":
         _hf(
             "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX",
