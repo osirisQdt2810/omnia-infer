@@ -2,10 +2,12 @@
 
     ReleaseError  a tag that releases nothing, or whose version is not the code's
     ReleaseTag    ``v<version>`` (omnia-infer's) or ``<module tag>-v<version>`` (one module's own)
-    ReleasePlan   the PyPI build matrix of the modules the tag releases, and whether the tag
-                  builds the release kits (omnia-infer's own tags only)
+    ReleasePlan   the wheels' build matrix of the modules the tag releases, where they go (PyPI,
+                  or the tag's own GitHub release), and whether the tag builds the release kits
+                  (omnia-infer's own tags only)
 
-A module releases on omnia-infer's tag unless its ``[release.pypi]`` names a ``tag`` of its own
+A module releases on omnia-infer's tag unless its ``[release.pypi]`` or ``[release.github]`` names a
+``tag`` of its own
 (``kv-keys``: its own version, on ``kv-keys-v<version>``); any module may, with no workflow
 edit. The kits (one zip per platform) are built at omnia-infer's tags from every module's
 ``[release] bundle`` commands.
@@ -57,8 +59,10 @@ class ReleasePlan:
             raise ReleaseError(f"the tag is v{tag.version}, the package {package_version}")
         self.pypi = [module for module in catalog.modules() if module.release
                      and module.release.pypi and module.release.pypi.tag == tag.prefix]
+        self.github = [module for module in catalog.modules() if module.release
+                       and module.release.github and module.release.github.tag == tag.prefix]
         self.bundled = self.bundled_modules(catalog) if not tag.prefix else []
-        if not self.pypi and not self.bundled:
+        if not self.pypi and not self.github and not self.bundled:
             raise ReleaseError(f"no module releases on a {tag.prefix or 'omnia-infer'} tag")
 
     @staticmethod
@@ -71,10 +75,11 @@ class ReleasePlan:
         return match.group(1)
 
     def matrix(self) -> list[dict[str, str]]:
-        """One entry a PyPI build: the module, the runner, maturin's command and arguments."""
+        """One entry a wheel's build: the module, the runner, maturin's command and arguments."""
         entries = []
-        for module in self.pypi:
-            spec = module.release.pypi
+        wheels = [("pypi", module, module.release.pypi) for module in self.pypi]
+        wheels += [("github", module, module.release.github) for module in self.github]
+        for place, module, spec in wheels:
             builds = [(target.os, target.target, target.manylinux or "auto", "build",
                        "--release --out dist") for target in spec.targets]
             if spec.sdist:
@@ -84,7 +89,7 @@ class ReleasePlan:
                 entries.append({"name": f"{module.name} ({label})", "module": module.name,
                                 "os": os_name, "target": target, "manylinux": manylinux,
                                 "command": command, "args": args,
-                                "artifact": f"pypi-{module.name.replace('/', '-')}-{label}"})
+                                "artifact": f"{place}-{module.name.replace('/', '-')}-{label}"})
         return entries
 
     def toolchains(self) -> frozenset[str]:
@@ -95,7 +100,8 @@ class ReleasePlan:
         """``$GITHUB_OUTPUT``'s values for ``release.yml``."""
         flag = {True: "true", False: "false"}
         return {"version": self.tag.version, "matrix": json.dumps(self.matrix()),
-                "pypi": flag[bool(self.pypi)], "bundles": flag[bool(self.bundled)],
+                "pypi": flag[bool(self.pypi)], "github": flag[bool(self.github)],
+                "bundles": flag[bool(self.bundled)],
                 "go": flag["go" in self.toolchains()],
                 "rust": flag["rust" in self.toolchains()]}
 

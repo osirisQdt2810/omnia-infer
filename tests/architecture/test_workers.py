@@ -149,7 +149,7 @@ def _needs(tree: SourceTree, worker: Path) -> dict[str, str]:
 def not_in_the_lock(tree: SourceTree) -> list[str]:
     bad = []
     for lock in sorted(tree.root.glob("engines/*/backends/*/locks/*.txt")):
-        pinned = re.findall(r"^([\w.-]+)==", lock.read_text(encoding="utf-8"), re.MULTILINE)
+        pinned = re.findall(r"^([\w.-]+)(?:==| @ )", lock.read_text(encoding="utf-8"), re.MULTILINE)
         words = {word for name in pinned for word in re.split(r"[-_.]", name.lower())}
         bad += [f"{lock.relative_to(tree.root).as_posix()}: lacks {package}, which {user} imports"
                 for package, user in _needs(tree, lock.parents[1] / "worker").items()

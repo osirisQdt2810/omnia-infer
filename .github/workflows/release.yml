@@ -10,7 +10,8 @@
 #   target) and sdist, built by maturin and published to PyPI by trusted publishing (no token;
 #   the `pypi` environment, this workflow's file name). The log prints each file's sha256 for
 #   the manifest's [[wheel]] rows (D43). A module whose [release.pypi] names no tag publishes
-#   on omnia-infer's tag instead.
+#   on omnia-infer's tag instead. A module with [release.github] (tinyasr-v0.1.0) has its wheels
+#   attached to a GitHub release of that tag, not PyPI: an engine's locks name them by URL.
 
 name: Release
 
@@ -34,6 +35,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       matrix: ${{ steps.plan.outputs.matrix }}
       pypi: ${{ steps.plan.outputs.pypi }}
+      github: ${{ steps.plan.outputs.github }}
       bundles: ${{ steps.plan.outputs.bundles }}
       go: ${{ steps.plan.outputs.go }}
     steps:
@@ -48,7 +50,7 @@ jobs:
   wheels:
     name: Wheel ${{ matrix.name }}
     needs: plan
-    if: needs.plan.outputs.pypi == 'true'
+    if: needs.plan.outputs.pypi == 'true' || needs.plan.outputs.github == 'true'
     runs-on: ${{ matrix.os }}-latest
     timeout-minutes: 30
     strategy:
@@ -107,6 +109,38 @@ jobs:
       - name: sha256 of each file (for the manifest's [[wheel]] rows)
         run: sha256sum dist/*
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github:
+    name: Attach to the tag's GitHub release
+    needs: [plan, wheels]
+    if: needs.plan.outputs.github == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: github-*
+          path: dist
+          merge-multiple: true
+      - name: Every file is the tag's version
+        run: python -m scripts.ci.native release-check --tag "$GITHUB_REF_NAME" dist
+      - name: Publish (a file once attached is never replaced, the locks pin its sha256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum dist/*
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false \
+              --title "$GITHUB_REF_NAME" \
+              --notes "Wheels that omnia-infer installs for one of its engines; nothing to download by hand."
+          gh release upload "$GITHUB_REF_NAME" dist/*
 
   bundles:
     name: Release kits

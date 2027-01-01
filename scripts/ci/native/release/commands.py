@@ -35,7 +35,8 @@ class ReleaseCommands:
         except ReleaseError as error:
             print(f"::error title=release::{error}")
             return 1
-        print(f"{tag}: PyPI {', '.join(m.name for m in plan.pypi) or 'nothing'}; kits from "
+        print(f"{tag}: PyPI {', '.join(m.name for m in plan.pypi) or 'nothing'}; GitHub "
+              f"{', '.join(m.name for m in plan.github) or 'nothing'}; kits from "
               f"{', '.join(m.name for m in plan.bundled) or 'nothing'}")
         GithubOutput.write(plan.outputs())
         return 0

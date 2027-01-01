@@ -1,8 +1,9 @@
 """``ReleaseSpec``: a module's ``[release]`` table, what ``release.yml`` builds of it.
 
-    PypiTarget   one PyPI build: the runner OS, and maturin's target and manylinux policy
-    PypiSpec     what a module publishes to PyPI, and on which tag
-    ReleaseSpec  a module's kit members (``bundle``) and its PyPI files (``pypi``), each optional
+    WheelTarget  one wheel's build: the runner OS, and maturin's target and manylinux policy
+    WheelSpec    the wheels a module publishes, and on which tag
+    ReleaseSpec  a module's kit members (``bundle``) and its wheels, on PyPI (``pypi``) or on a
+                 GitHub release of their own tag (``github``), each optional
 
 ::
 
@@ -21,6 +22,8 @@
         { os = "macos", target = "aarch64-apple-darwin" },
         { os = "ubuntu", target = "x86_64-unknown-linux-gnu", manylinux = "2_28" },
     ]
+
+    [release.github]            # the same keys; ``tag`` is required: the release it attaches to
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ class ReleaseSpecError(ValueError):
 
 
 @dataclasses.dataclass(frozen=True)
-class PypiTarget:
+class WheelTarget:
     os: str
     #: maturin's ``--target``.
     target: str
@@ -46,9 +49,9 @@ class PypiTarget:
 
 
 @dataclasses.dataclass(frozen=True)
-class PypiSpec:
+class WheelSpec:
     builder: str
-    targets: tuple[PypiTarget, ...]
+    targets: tuple[WheelTarget, ...]
     sdist: bool = False
     #: Its own tag prefix (``kv-keys``: released on ``kv-keys-v<version>``); empty: on
     #: omnia-infer's ``v<version>``.
@@ -62,9 +65,10 @@ class PypiSpec:
 class ReleaseSpec:
     #: Commands writing this module's kit members into ``$OMNIA_CI_DIST``.
     bundle: tuple[str, ...] = ()
-    pypi: Optional[PypiSpec] = None
+    pypi: Optional[WheelSpec] = None
+    github: Optional[WheelSpec] = None
 
-    KEYS: ClassVar[frozenset[str]] = frozenset({"bundle", "pypi"})
+    KEYS: ClassVar[frozenset[str]] = frozenset({"bundle", "pypi", "github"})
 
     @classmethod
     def parse(cls, data: Any, oses: Sequence[str]) -> ReleaseSpec:
@@ -76,16 +80,19 @@ class ReleaseSpec:
         bundle = data.get("bundle", [])
         if not isinstance(bundle, list) or not all(isinstance(item, str) for item in bundle):
             raise ReleaseSpecError("release: bundle is a list of commands")
-        pypi = cls._pypi(data["pypi"], oses) if "pypi" in data else None
-        return cls(bundle=tuple(bundle), pypi=pypi)
+        wheels = {place: cls._wheels(f"release.{place}", data[place], oses)
+                  for place in ("pypi", "github") if place in data}
+        if "github" in wheels and not wheels["github"].tag:
+            raise ReleaseSpecError("release.github: tag is required (omnia-infer's own release "
+                                   "holds the kits only)")
+        return cls(bundle=tuple(bundle), **wheels)
 
     @staticmethod
-    def _pypi(data: Any, oses: Sequence[str]) -> PypiSpec:
-        where = "release.pypi"
-        if not isinstance(data, dict) or set(data) - PypiSpec.KEYS:
-            raise ReleaseSpecError(f"{where} is a table of {sorted(PypiSpec.KEYS)}")
-        if data.get("builder") not in PypiSpec.BUILDERS:
-            raise ReleaseSpecError(f"{where}: builder must be one of {list(PypiSpec.BUILDERS)}")
+    def _wheels(where: str, data: Any, oses: Sequence[str]) -> WheelSpec:
+        if not isinstance(data, dict) or set(data) - WheelSpec.KEYS:
+            raise ReleaseSpecError(f"{where} is a table of {sorted(WheelSpec.KEYS)}")
+        if data.get("builder") not in WheelSpec.BUILDERS:
+            raise ReleaseSpecError(f"{where}: builder must be one of {list(WheelSpec.BUILDERS)}")
         tag = data.get("tag", "")
         if not isinstance(tag, str) or tag.startswith("v") or "/" in tag:
             raise ReleaseSpecError(f"{where}: tag is a prefix not starting with v (kv-keys)")
@@ -95,10 +102,10 @@ class ReleaseSpec:
             raise ReleaseSpecError(f"{where}: sdist is a bool, targets a non-empty list")
         parsed = []
         for item in targets:
-            if (not isinstance(item, dict) or set(item) - PypiTarget.KEYS
+            if (not isinstance(item, dict) or set(item) - WheelTarget.KEYS
                     or item.get("os") not in oses or not isinstance(item.get("target"), str)
                     or not isinstance(item.get("manylinux", ""), str)):
                 raise ReleaseSpecError(f"{where}: a target is {{ os, target, manylinux }}, its "
                                        f"os one of {list(oses)}")
-            parsed.append(PypiTarget(**item))
-        return PypiSpec(builder=data["builder"], targets=tuple(parsed), sdist=sdist, tag=tag)
+            parsed.append(WheelTarget(**item))
+        return WheelSpec(builder=data["builder"], targets=tuple(parsed), sdist=sdist, tag=tag)

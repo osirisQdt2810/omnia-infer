@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from omnia_infer.client.schemas.values import Mode
+from omnia_infer.core.devices.compatibility.environment import PlatformPattern
 from omnia_infer.engines.base import register_engine
 from omnia_infer.engines.builds.platforms import PlatformBuild
 from omnia_infer.engines.stt.backends.tinyasr.options import TinyAsrOptions
@@ -17,6 +19,12 @@ class TinyAsrEngine(SpeechToTextEngine):
     label: ClassVar[str] = "TinyASR"
     worker: ClassVar[str] = "TinyAsrRecogniser"
     Options = TinyAsrOptions
-    #: None before its wheel (``native/rust/tinyasr``) is on PyPI: a lock pins published files.
-    #: Then one a lock: a processor on macOS arm64, Linux x86_64 and Windows x86_64.
-    builds: ClassVar[tuple[PlatformBuild, ...]] = ()
+    #: One a wheel (``native/rust/tinyasr``, on the GitHub release of its tag): a lock names it.
+    builds: ClassVar[tuple[PlatformBuild, ...]] = (
+        PlatformBuild.locked(Mode.CPU, "tinyasr", download_mib=40,
+                             pattern=PlatformPattern("macos", "arm64")),
+        PlatformBuild.locked(Mode.CPU, "tinyasr", download_mib=50,
+                             pattern=PlatformPattern("linux", "x86_64")),
+        PlatformBuild.locked(Mode.CPU, "tinyasr", download_mib=45,
+                             pattern=PlatformPattern("windows", "x86_64")),
+    )

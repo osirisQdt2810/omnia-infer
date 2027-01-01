@@ -601,7 +601,80 @@
     "type": "InstallPlan"
    }
   ],
-  "tinyasr": [],
+  "tinyasr": [
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 40,
+      "engine": "tinyasr",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 50,
+      "engine": "tinyasr",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   },
+   {
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 45,
+      "engine": "tinyasr",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
+    "type": "InstallPlan"
+   }
+  ],
   "vieneu": [
    {
     "steps": [
@@ -6795,7 +6868,27 @@
   },
   "tinyasr": {
    "linux_a5000x8_glibc235/cpu": {
-    "steps": [],
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 50,
+      "engine": "tinyasr",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
     "type": "InstallPlan"
    },
    "linux_a5000x8_glibc235/gpu": {
@@ -6803,7 +6896,27 @@
     "type": "InstallPlan"
    },
    "linux_cpu_only/cpu": {
-    "steps": [],
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 50,
+      "engine": "tinyasr",
+      "os": "linux",
+      "type": "PipLockRequirement"
+     }
+    ],
     "type": "InstallPlan"
    },
    "linux_cpu_only/gpu": {
@@ -6811,7 +6924,27 @@
     "type": "InstallPlan"
    },
    "mac_m4_16gb/cpu": {
-    "steps": [],
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "arm64",
+      "download_mib": 40,
+      "engine": "tinyasr",
+      "os": "macos",
+      "type": "PipLockRequirement"
+     }
+    ],
     "type": "InstallPlan"
    },
    "mac_m4_16gb/gpu": {
@@ -6819,7 +6952,27 @@
     "type": "InstallPlan"
    },
    "win_rtx3060_12gb/cpu": {
-    "steps": [],
+    "steps": [
+     {
+      "maximum": [
+       3,
+       14
+      ],
+      "minimum": [
+       3,
+       13
+      ],
+      "type": "PythonRequirement"
+     },
+     {
+      "accelerator": "cpu",
+      "arch": "x86_64",
+      "download_mib": 45,
+      "engine": "tinyasr",
+      "os": "windows",
+      "type": "PipLockRequirement"
+     }
+    ],
     "type": "InstallPlan"
    },
    "win_rtx3060_12gb/gpu": {
