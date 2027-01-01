@@ -3818,14 +3818,13 @@ better one there, and its accuracy on whole sentences is not measured here. Upst
 wheels nor libraries, the package `tinyasr` on PyPI is a third party's under GPL-3.0, and the one release
 on crates.io is from before upstream's change to Apache-2.0. So it goes the way of the KV keys (D43): the
 crate `native/rust/tinyasr` hands upstream's Rust interface to Python (PyO3, abi3), maturin builds a wheel
-for macOS arm64, Linux x86_64 and Windows x86_64, `release.yml` publishes them on the tag
-`tinyasr-v<version>`, and the engine's locks pin each by its sha256. The source is in
+for macOS arm64, Linux x86_64 and Windows x86_64, `release.yml` attaches them to the GitHub release of the
+tag `tinyasr-v<version>` (`[release.github]`; not PyPI, where a project would serve this one engine), and the
+engine's locks pin each by its URL and sha256. The source is in
 `native/rust/tinyasr/upstream/`, with its licence: `upstream.toml` names the commit and every file's
 sha256, and `test_vendored_source.py` holds the folder to it. The weights are the makers' own files, at a
 fixed revision. A request names the language or is heard in the model's first: the model never guesses.
-`prompt` is text whose rarer words it listens for. *Until the first wheels are published the engine has no
-build*, and its model is listed as having none for the machine: a lock pins published files, never one of
-somebody's own computer. *For:* no new way to release, three platforms from the start, memory safety
+`prompt` is text whose rarer words it listens for. *For:* the release workflow's own builds, three platforms from the start, memory safety
 across the border. *Against:* some 17,000 lines of others' source in the repository, updated by hand; a
 wheel's tag comes before the lock that names it. *Rejected:* a git dependency (cargo fetches the
 repository's whole history, about 2 GB with its models, on every runner); the C interface through

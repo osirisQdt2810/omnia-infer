@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import inspect
+from pathlib import Path
+
 import pytest
 
 from omnia_infer.client.schemas.values import Mode
@@ -12,6 +15,7 @@ from omnia_infer.engines.stt.backends.tinyasr.engine import TinyAsrEngine
 from omnia_infer.library.catalog.models import ModelCatalog
 from tests.engines.launches import told
 
+LOCKS = Path(inspect.getfile(TinyAsrEngine)).with_name("locks")
 CPU = Device(backend="cpu", index=0, name="CPU", memory_total_mib=0)
 
 
@@ -40,4 +44,9 @@ def test_a_negative_thread_count_is_a_config_error(tmp_path):
 
 def test_it_has_a_build_only_where_a_lock_pins_its_published_wheel():
     """No build is offered that ``Prepare`` could not install."""
-    assert TinyAsrEngine.builds == ()
+    locks = {path.name for path in LOCKS.glob("*.txt")}
+
+    assert {f"{build.pattern.os}-{build.pattern.arch}-{build.mode.value}.txt"
+            for build in TinyAsrEngine.builds} == locks
+    for name in locks:
+        assert "/releases/download/tinyasr-v" in (LOCKS / name).read_text(encoding="utf-8")

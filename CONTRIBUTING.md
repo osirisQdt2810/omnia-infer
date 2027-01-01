@@ -616,7 +616,8 @@ target) and sdist with maturin and publishes them to PyPI by trusted publishing 
 environment of `release.yml`; PyPI's trusted publisher names that file), printing each file's
 sha256 for its `[[wheel]]` rows. No module needs a workflow of its own.
 
-A wheel that an engine's environment installs (`tinyasr-v0.1.0`) has no `[[wheel]]` row: the engine's
-locks pin it. So its tag comes first, then a `[[lock]]` row a platform, `python -m
-scripts.deps.lock_engines <engine>`, `omnia-infer deps generate`, and the engine's `builds`. A new
-project on PyPI needs its trusted publisher before its first tag.
+A wheel that an engine's environment installs (`tinyasr-v0.1.0`, a `[release.github]` table) is attached
+to the GitHub release of its tag, not to PyPI, and has no `[[wheel]]` row: the engine's locks pin it by URL
+and sha256. So its tag comes first, then a `[[lock]]` row a platform that names the URL, `python -m
+scripts.deps.lock_engines <engine>`, `omnia-infer deps generate`, and the engine's `builds`. An attached
+file is never replaced: a change is a new version.

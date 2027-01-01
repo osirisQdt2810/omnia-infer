@@ -406,6 +406,34 @@ exclude_newer = "2026-12-15T14:00:00Z"
 lock_sha256 = "17d9101fb58fd3e210cd43fc5ce87e2731d8c8ce69bc82db3e639a12dc83934b"
 used_by = ["engine:sherpa_onnx"]
 
+# TinyASR (D55), our own build of it (native/rust/tinyasr), from the GitHub release of its tag.
+[[lock]]
+engine = "tinyasr"
+target = "macos-arm64"
+python = "3.13"
+roots = ["omnia-infer-tinyasr @ https://github.com/osirisQdt2810/omnia-infer/releases/download/tinyasr-v0.1.0/omnia_infer_tinyasr-0.1.0-cp310-abi3-macosx_11_0_arm64.whl", "numpy", "av"]
+exclude_newer = "2026-12-15T14:00:00Z"
+lock_sha256 = "aec84d0ef1332b0273ec0697ed1ce396f9b93d9a5d15dce99cc35a154acd4753"
+used_by = ["engine:tinyasr"]
+
+[[lock]]
+engine = "tinyasr"
+target = "windows-x86_64"
+python = "3.13"
+roots = ["omnia-infer-tinyasr @ https://github.com/osirisQdt2810/omnia-infer/releases/download/tinyasr-v0.1.0/omnia_infer_tinyasr-0.1.0-cp310-abi3-win_amd64.whl", "numpy", "av"]
+exclude_newer = "2026-12-15T14:00:00Z"
+lock_sha256 = "f2a42951bf2cfb71296e013f5dd0fc1276b04a143864100474c6d057bdfc940b"
+used_by = ["engine:tinyasr"]
+
+[[lock]]
+engine = "tinyasr"
+target = "linux-x86_64"
+python = "3.13"
+roots = ["omnia-infer-tinyasr @ https://github.com/osirisQdt2810/omnia-infer/releases/download/tinyasr-v0.1.0/omnia_infer_tinyasr-0.1.0-cp310-abi3-manylinux_2_28_x86_64.whl", "numpy", "av"]
+exclude_newer = "2026-12-15T14:00:00Z"
+lock_sha256 = "d7b12e2d3a7f682683dd50dd25d2ad6e552633502ced072eee44d257d5622f65"
+used_by = ["engine:tinyasr"]
+
 # NeMo on a CUDA GPU (1.5, D50): Nemotron Speech Streaming, live and whole. torch 2.9.1 (and
 # its torchaudio) from PyTorch's CUDA 12.6 index, vLLM's torch, which a 560 driver runs; NeMo
 # 3.1's ASR extra otherwise; Python 3.12, the newest NeMo supports.
@@ -647,23 +675,23 @@ used_by = ["engine:llamacpp", "engine:faster_whisper"]
 # verifies that member; OMNIA_INFER_ARTIFACTS_DIR may hold the kit itself (an offline host).
 
 [[bundle]]
-id = "omnia-infer-1.8.0-linux-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.8.0/omnia-infer-1.8.0-linux-x86_64.zip"
-version = "1.8.0"
+id = "omnia-infer-1.9.0-linux-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.9.0/omnia-infer-1.9.0-linux-x86_64.zip"
+version = "1.9.0"
 platform = "linux-x86_64"
 used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.8.0-macos-arm64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.8.0/omnia-infer-1.8.0-macos-arm64.zip"
-version = "1.8.0"
+id = "omnia-infer-1.9.0-macos-arm64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.9.0/omnia-infer-1.9.0-macos-arm64.zip"
+version = "1.9.0"
 platform = "macos-arm64"
 used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 
 [[bundle]]
-id = "omnia-infer-1.8.0-windows-x86_64"
-url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.8.0/omnia-infer-1.8.0-windows-x86_64.zip"
-version = "1.8.0"
+id = "omnia-infer-1.9.0-windows-x86_64"
+url = "https://github.com/osirisQdt2810/omnia-infer/releases/download/v1.9.0/omnia-infer-1.9.0-windows-x86_64.zip"
+version = "1.9.0"
 platform = "windows-x86_64"
 used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 
@@ -676,36 +704,36 @@ used_by = ["module:omnia_infer.gateway.workers.go.release_kit", "ci:bundles"]
 # A worker reports its supervisor's exact version: the rows move with every release.
 
 [[artifact]]
-id = "gateway-worker-1.8.0-darwin-arm64"
+id = "gateway-worker-1.9.0-darwin-arm64"
 size = 11145106
-sha256 = "65cead9a01787b6cf182a4fa55e54d9918ebf03b1881e4b3ccdc8e10deb7add5"
+sha256 = "2e796a1da63d88ec1291aacc91a73da54e2117cc91dbf81f975b12ad59c050cf"
 source = "native/go/gateway-worker"
-version = "1.8.0"
+version = "1.9.0"
 platforms = ["macos-arm64"]
-bundle = "omnia-infer-1.8.0-macos-arm64"
-path = "bin/gateway-worker-1.8.0-darwin-arm64"
+bundle = "omnia-infer-1.9.0-macos-arm64"
+path = "bin/gateway-worker-1.9.0-darwin-arm64"
 used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.8.0-linux-amd64"
+id = "gateway-worker-1.9.0-linux-amd64"
 size = 11664205
-sha256 = "424320944504300caa773b15b37161a0a7081eef22abc4a12734734e80a88eda"
+sha256 = "5c0a7d64045fc3fb9aa5cdf71ddd6d4b76819e3ddc53c62c18bad32fc77f106f"
 source = "native/go/gateway-worker"
-version = "1.8.0"
+version = "1.9.0"
 platforms = ["linux-x86_64"]
-bundle = "omnia-infer-1.8.0-linux-x86_64"
-path = "bin/gateway-worker-1.8.0-linux-amd64"
+bundle = "omnia-infer-1.9.0-linux-x86_64"
+path = "bin/gateway-worker-1.9.0-linux-amd64"
 used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 [[artifact]]
-id = "gateway-worker-1.8.0-windows-amd64"
+id = "gateway-worker-1.9.0-windows-amd64"
 size = 11825664
-sha256 = "0b7231a67e6775e0778598b576c102ad76dc5fd5e7f7d44e69a6b5dfa5560fd8"
+sha256 = "bfaf8f4651a75589f56448dacc4b023d376d3a7bf8d3769c5adab3943fc32cbd"
 source = "native/go/gateway-worker"
-version = "1.8.0"
+version = "1.9.0"
 platforms = ["windows-x86_64"]
-bundle = "omnia-infer-1.8.0-windows-x86_64"
-path = "bin/gateway-worker-1.8.0-windows-amd64.exe"
+bundle = "omnia-infer-1.9.0-windows-x86_64"
+path = "bin/gateway-worker-1.9.0-windows-amd64.exe"
 used_by = ["module:omnia_infer.gateway.workers.go", "ci:native"]
 
 # ---- our own compiled wheel on PyPI: the native KV keys and index (D43) ----

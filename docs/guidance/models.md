@@ -146,8 +146,8 @@ to the other mode on its own.
   150 MB of memory) hears English, Spanish, Italian and Portuguese. Try it for whole sentences on
   a computer with little to spare; how accurate it is there has not been measured. **For single words, such as short answers on a card, use a
   Whisper model:** TinyASR often answers a single word with nothing. It does not guess the
-  language: say it in the request, or it takes English. While `models list` says there is no build
-  of it for this machine, it cannot be prepared yet.
+  language: say it in the request, or it takes English. It runs on Apple Silicon, and on Linux and
+  Windows with an x86_64 processor; never on a graphics card, which it does not need.
 
 ## How fast a model runs here
 
