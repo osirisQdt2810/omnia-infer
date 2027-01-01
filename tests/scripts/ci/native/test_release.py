@@ -60,6 +60,9 @@ def test_the_checkouts_descriptors_release_the_kits_and_kv_keys_on_its_own_tag()
     kv = releases["native/rust/kv-keys"]
     assert (kv.bundle, kv.pypi.tag, kv.pypi.sdist) == ((), "kv-keys", True)
     assert {target.os for target in kv.pypi.targets} == set(OSES)
+    tinyasr = releases["native/rust/tinyasr"]
+    assert (tinyasr.pypi, tinyasr.github.tag, tinyasr.github.sdist) == (None, "tinyasr", False)
+    assert {target.os for target in tinyasr.github.targets} == set(OSES)
 
 
 @pytest.mark.parametrize("data, words", [
@@ -72,6 +75,8 @@ def test_the_checkouts_descriptors_release_the_kits_and_kv_keys_on_its_own_tag()
      "not starting with v"),
     ({"pypi": {"builder": "maturin", "targets": [{"os": "plan9", "target": "x"}]}},
      "a target is"),
+    ({"github": {"builder": "maturin", "targets": [{"os": "ubuntu", "target": "x"}]}},
+     "tag is required"),
 ])
 def test_a_broken_release_table_is_refused(data, words):
     with pytest.raises(ReleaseSpecError, match=words):
@@ -105,7 +110,7 @@ def test_omnia_infers_tag_builds_the_kits_and_names_their_toolchains(repo):
 
     assert [module.name for module in plan.bundled] == ["native/go/worker"]
     assert plan.outputs() == {"version": "1.1.0", "matrix": "[]", "pypi": "false",
-                              "bundles": "true", "go": "true", "rust": "false"}
+                              "github": "false", "bundles": "true", "go": "true", "rust": "false"}
 
 
 def test_a_modules_own_tag_builds_its_pypi_files_only(repo):
@@ -121,6 +126,18 @@ def test_a_modules_own_tag_builds_its_pypi_files_only(repo):
         "pypi-native-rust-kv-keys-aarch64-apple-darwin",
         "pypi-native-rust-kv-keys-x86_64-unknown-linux-gnu", "pypi-native-rust-kv-keys-sdist"}
     assert plan.outputs()["pypi"] == "true"
+
+
+def test_a_modules_github_wheels_go_to_its_own_tags_release_and_not_to_pypi(repo):
+    write(repo, "native/rust/tinyasr", PYPI.replace("release.pypi", "release.github")
+          .replace("kv-keys", "tinyasr").replace("sdist = true\n", ""))
+    plan = ReleasePlan(ModuleCatalog.discover(repo), ReleaseTag.parse("tinyasr-v0.1.0"))
+
+    assert {entry["artifact"] for entry in plan.matrix()} == {
+        "github-native-rust-tinyasr-aarch64-apple-darwin",
+        "github-native-rust-tinyasr-x86_64-unknown-linux-gnu"}
+    outputs = plan.outputs()
+    assert (outputs["pypi"], outputs["github"], outputs["bundles"]) == ("false", "true", "false")
 
 
 def test_a_tag_that_is_not_the_packages_version_or_releases_nothing_is_refused(repo):

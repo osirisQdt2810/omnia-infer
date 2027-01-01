@@ -35,10 +35,10 @@ PY
 ]
 
 # release.yml: a version of its own (pyproject.toml, Cargo.toml), released alone on a
-# tinyasr-v<version> tag: one abi3 wheel per platform, to PyPI by trusted publishing. The engine's
+# tinyasr-v<version> tag: one abi3 wheel per platform, attached to that tag's GitHub release. The engine's
 # locks (scripts/deps/lock_engines.py) then pin each file by its sha256, so a tag comes before the
 # locks that name it. No sdist: the engine runs on these three platforms only.
-[release.pypi]
+[release.github]
 builder = "maturin"
 tag = "tinyasr"
 targets = [
